@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-12-30 – Audit, zweiter Teil
+
+### Behoben
+- easyLAPS 0.5.2: Zurücksetzen bei Geräten mit Legacy LAPS wirkte nicht, obwohl Erfolg gemeldet wurde; Hinweis auf Klartext-Passwörter im CSV-Export (Details im Tool-Changelog).
+
 ## 2026-12-30 – Audit
 
 ### Hinzugefügt

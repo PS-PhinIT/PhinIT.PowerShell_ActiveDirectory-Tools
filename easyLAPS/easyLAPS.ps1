@@ -40,7 +40,7 @@ if ($MyInvocation.MyCommand.CommandType -eq "ExternalScript") {
 # Skriptinformationen
 $script:ScriptInfo = @{
     AppName = "easyLAPS"
-    ScriptVersion = "0.5.1"
+    ScriptVersion = "0.5.2"
     Author = "Andreas Hepp"
     ThemeColor = "#0078D7"
     LastUpdate = "2026-12-30"
@@ -700,6 +700,29 @@ function Get-LapsPasswordEx {
     return $result
 }
 
+# Prüft, ob ein Computer ausschließlich Legacy LAPS nutzt. Set-LapsADPasswordExpirationTime setzt nur das
+# Windows-LAPS-Attribut und würde dort Erfolg melden, ohne dass das Passwort rotiert.
+function Test-LapsLegacyOnly {
+    param(
+        [Parameter(Mandatory=$true)][string]$ComputerName,
+        [Parameter(Mandatory=$false)][string]$Domain = $null
+    )
+    try {
+        if (-not (Get-Command -Name Get-ADComputer -ErrorAction SilentlyContinue)) { return $false }
+        $attributes = @(Get-LapsSchemaAttribute -Domain $Domain | Where-Object { $_ -in @('msLAPS-PasswordExpirationTime', 'ms-Mcs-AdmPwdExpirationTime') })
+        if ($attributes -notcontains 'ms-Mcs-AdmPwdExpirationTime') { return $false }
+        $adParams = @{}
+        if (-not [string]::IsNullOrWhiteSpace($Domain)) { $adParams.Server = $Domain }
+        $computer = Get-ADComputer -Identity (($ComputerName.Trim() -split '\.')[0]) -Properties $attributes @adParams -ErrorAction Stop
+        $hasWindows = $attributes -contains 'msLAPS-PasswordExpirationTime' -and -not [string]::IsNullOrWhiteSpace([string]$computer.'msLAPS-PasswordExpirationTime')
+        return (-not $hasWindows -and -not [string]::IsNullOrWhiteSpace([string]$computer.'ms-Mcs-AdmPwdExpirationTime'))
+    }
+    catch {
+        Write-Log "LAPS-Variante von $ComputerName nicht ermittelbar: $($_.Exception.Message)" -Level "Debug"
+        return $false
+    }
+}
+
 function Reset-LapsPasswordEx {
     param(
         [Parameter(Mandatory=$true)][string]$ComputerName,
@@ -717,9 +740,11 @@ function Reset-LapsPasswordEx {
         $hasWindowsSetExpiryCmd = [bool](Get-Command -Name Set-LapsADPasswordExpirationTime -ErrorAction SilentlyContinue)
         $hasLegacyResetCmd = [bool](Get-Command -Name Reset-AdmPwdPassword -ErrorAction SilentlyContinue)
         $effectiveTime = Get-Date
+        $legacyOnly = Test-LapsLegacyOnly -ComputerName $ComputerName -Domain $Domain
 
         # 1) Bevorzugter Weg laut MS Learn für AD-Objekte: ExpirationTimestamp setzen
-        if ($hasWindowsSetExpiryCmd) {
+        #    (wirkt nicht auf Geräte, die nur Legacy LAPS verwenden)
+        if ($hasWindowsSetExpiryCmd -and -not $legacyOnly) {
             try {
                 if ([string]::IsNullOrWhiteSpace($Domain)) {
                     $setResult = Set-LapsADPasswordExpirationTime -Identity $ComputerName -WhenEffective $effectiveTime -ErrorAction Stop -WarningAction SilentlyContinue
@@ -1466,7 +1491,7 @@ $global:UpdateStatus = {
                 
                 if ($result.Success) {
                     & $global:UpdateStatus -IsLapsCheck "Export erfolgreich: $($result.FilePath)" "OK"
-                    [void][System.Windows.MessageBox]::Show("Export erfolgreich abgeschlossen.`n`nDatei: $($result.FilePath)`nOhne Passwort: $($result.FailCount)", "Export erfolgreich", [System.Windows.MessageBoxButton]::OK, [System.Windows.MessageBoxImage]::Information)
+                    [void][System.Windows.MessageBox]::Show("Export erfolgreich abgeschlossen.`n`nDatei: $($result.FilePath)`nOhne Passwort: $($result.FailCount)`n`nHinweis: Die Datei enthält Passwörter im Klartext. Bitte geschützt ablegen und nach Gebrauch löschen.", "Export erfolgreich", [System.Windows.MessageBoxButton]::OK, [System.Windows.MessageBoxImage]::Information)
                 } else {
                     & $global:UpdateStatus -IsLapsCheck "Export fehlgeschlagen: $($result.ErrorMessage)" "Error"
                     [void][System.Windows.MessageBox]::Show("Export fehlgeschlagen:`n$($result.ErrorMessage)", "Fehler", [System.Windows.MessageBoxButton]::OK, [System.Windows.MessageBoxImage]::Error)
@@ -1506,7 +1531,7 @@ $global:UpdateStatus = {
                     
                     if ($result.Success) {
                         & $global:UpdateStatus -IsLapsCheck "Export erfolgreich: $($result.Count) Computer exportiert" "OK"
-                        [void][System.Windows.MessageBox]::Show("Export erfolgreich abgeschlossen.`n`nDatei: $($result.FilePath)`nAnzahl: $($result.Count) Computer, davon ohne Passwort: $($result.FailCount)", "Export erfolgreich", [System.Windows.MessageBoxButton]::OK, [System.Windows.MessageBoxImage]::Information)
+                        [void][System.Windows.MessageBox]::Show("Export erfolgreich abgeschlossen.`n`nDatei: $($result.FilePath)`nAnzahl: $($result.Count) Computer, davon ohne Passwort: $($result.FailCount)`n`nHinweis: Die Datei enthält Passwörter im Klartext. Bitte geschützt ablegen und nach Gebrauch löschen.", "Export erfolgreich", [System.Windows.MessageBoxButton]::OK, [System.Windows.MessageBoxImage]::Information)
                     } else {
                         & $global:UpdateStatus -IsLapsCheck "Export fehlgeschlagen: $($result.ErrorMessage)" "Error"
                         [void][System.Windows.MessageBox]::Show("Export fehlgeschlagen:`n$($result.ErrorMessage)", "Fehler", [System.Windows.MessageBoxButton]::OK, [System.Windows.MessageBoxImage]::Error)
@@ -1552,9 +1577,11 @@ $global:UpdateStatus = {
                     
                     if ($result.FailCount -gt 0) {
                         $resultMessage += "Fehlerhafte Computer:`n"
-                        $result.Results | Where-Object { $_.Status -eq "Failed" } | ForEach-Object {
+                        # Höchstens 15 Einträge: Sonst wird das Meldungsfenster höher als der Bildschirm
+                        $result.Results | Where-Object { $_.Status -eq "Failed" } | Select-Object -First 15 | ForEach-Object {
                             $resultMessage += "- $($_.ComputerName): $($_.Message)`n"
                         }
+                        if ($result.FailCount -gt 15) { $resultMessage += "... und $($result.FailCount - 15) weitere, siehe Protokoll: $($script:LogFilePath)`n" }
                     }
                     
                     [void][System.Windows.MessageBox]::Show($resultMessage, "Rotation abgeschlossen", [System.Windows.MessageBoxButton]::OK, [System.Windows.MessageBoxImage]::Information)

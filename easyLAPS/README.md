@@ -1,6 +1,6 @@
 # easyLAPS – AD LAPS Passwort-Manager (GUI)
 
-**Version:** 0.5.1  
+**Version:** 0.5.2  
 **Datei:** `easyLAPS.ps1`  
 **Autor:** Andreas Hepp  
 **Letztes Update:** 30.12.2026
