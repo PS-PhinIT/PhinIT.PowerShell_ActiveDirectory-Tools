@@ -12,7 +12,7 @@ Die Tools in diesem Repository verarbeiten **hochsensible Daten**:
 - **CSV-Exporte** enthalten Geheimnisse im **Klartext**. Nur auf verschlüsselten, zugriffsbeschränkten Speicherorten ablegen und nach Gebrauch sicher löschen. Niemals ins Repository einchecken (per `.gitignore` ausgeschlossen).
 - **Logs** enthalten keine Schlüssel oder Kennwörter, aber Computernamen und Benutzeraktionen. Speicherort: `Logs\` neben dem jeweiligen Skript.
 - **Ausführung:** Skripte nur aus vertrauenswürdigen Quellen starten. Die Skripte sind nicht signiert; bei `AllSigned`-Richtlinie vor dem Einsatz mit einem eigenen Codesignaturzertifikat signieren.
-- **Überwachung:** Abrufe von LAPS-Passwörtern im AD protokollieren (`Set-LapsADAuditing`, Schaltfläche 5 in `LAPS_INSTALL.ps1`) und Ereignis 4662 auswerten.
+- **Überwachung:** Abrufe von LAPS-Passwörtern im AD protokollieren (`Set-LapsADAuditing`, „Abrufe überwachen“ in `LAPS_INSTALL.ps1`) und Ereignis 4662 auswerten.
 - **Schema-Änderungen** (`Update-LapsADSchema`) sind forest-weit und irreversibel – nur nach Change-Prozess durchführen.
 - **Legacy Microsoft LAPS** ist abgekündigt; bevorzugt Windows LAPS mit Kennwortverschlüsselung (`ADPasswordEncryptionEnabled`) verwenden.
 

@@ -1,6 +1,6 @@
 # easyLAPS – AD LAPS Passwort-Manager (GUI)
 
-**Version:** 0.5.2  
+**Version:** 0.6.0  
 **Datei:** `easyLAPS.ps1`  
 **Autor:** Andreas Hepp  
 **Letztes Update:** 30.12.2026
@@ -15,6 +15,9 @@
 - Passwort in Zwischenablage kopieren – wird nach **30 Sekunden** und beim Schließen automatisch geleert
 - CSV-Export für einen oder alle Computer, Dateiname `LAPS_Export_<Computer>_<Zeitstempel>.csv` bzw. `LAPS_Export_ALL_<Zeitstempel>.csv`
 - Passwortrotation für alle gelisteten Computer
+- **LAPS Overview:** alle Computer mit LAPS-Status, Ablaufzeit, letzter Anmeldung und OU, filterbar und als CSV exportierbar – ohne Passwörter zu lesen
+- **History:** aktuelles und frühere Passwörter eines Computers (nur Windows LAPS mit Verschlüsselung und Verlauf in der Richtlinie)
+- **LAPS Setup:** startet die Einrichtung von Windows LAPS ([`Install/LAPS_INSTALL.ps1`](Install/README.md))
 - Lokaler LAPS-Status-/Richtlinien-Check (Windows LAPS `laps.dll`/Modul, Legacy `AdmPwd.dll`; Richtlinienquellen CSP, GPO, lokale Konfiguration, Legacy)
 - Skalierbares Fenster (Mindestgröße 700×1000)
 - Optionaler **Run Policy (local)**-Button für `Invoke-LapsPolicyProcessing` (nur lokales System)
@@ -80,7 +83,7 @@ Für eine schnelle Erfolgskontrolle nach Policy-/Reset-Aktionen prüfe im Kanal
 ## 🔐 Sicherheitshinweise
 
 - CSV-Exporte enthalten Passwörter im **Klartext** – nur in geschützten Speicherorten ablegen und nach Gebrauch löschen.
-- Wer LAPS-Passwörter liest, lässt sich im AD protokollieren (Schaltfläche 5 in [`Install/LAPS_INSTALL.ps1`](Install/README.md)).
+- Wer LAPS-Passwörter liest, lässt sich im AD protokollieren („Abrufe überwachen“ in [`Install/LAPS_INSTALL.ps1`](Install/README.md)).
 - Passwörter werden nicht geloggt; Logs liegen unter `Logs\` neben dem Skript (rotierend).
 - Benutzereinstellungen: `HKCU:\Software\easyIT\easyLAPS`.
 - Siehe auch [`SECURITY.md`](../SECURITY.md).

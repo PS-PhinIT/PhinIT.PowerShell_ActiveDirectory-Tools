@@ -40,7 +40,7 @@ if ($MyInvocation.MyCommand.CommandType -eq "ExternalScript") {
 # Skriptinformationen
 $script:ScriptInfo = @{
     AppName = "easyLAPS"
-    ScriptVersion = "0.5.2"
+    ScriptVersion = "0.6.0"
     Author = "Andreas Hepp"
     ThemeColor = "#0078D7"
     LastUpdate = "2026-12-30"
@@ -263,38 +263,6 @@ function Get-LocalLapsStatus {
     }
 
     return [PSCustomObject]$status
-}
-
-function Update-GuiText {
-    param (
-        [Parameter(Mandatory=$true)][System.Windows.Controls.TextBlock]$TextElement,
-        [Parameter(Mandatory=$true)][string]$Message,
-        [Parameter(Mandatory=$false)][System.Windows.Media.Brush]$Color = $null,
-        [Parameter(Mandatory=$false)][int]$MaxLength = 10000
-    )
-    
-    try {
-        if ($null -eq $TextElement) { return }
-        
-        # Text kürzen, wenn zu lang
-        if ($Message.Length -gt $MaxLength) {
-            $Message = $Message.Substring(0, $MaxLength) + "... (gekürzt)"
-        }
-        
-        # Dispatcher verwenden, um Thread-Sicherheit zu gewährleisten
-        $TextElement.Dispatcher.Invoke(
-            [System.Windows.Threading.DispatcherPriority]::Normal,
-            [System.Action]{
-                $TextElement.Text = $Message
-                if ($null -ne $Color) {
-                    $TextElement.Foreground = $Color
-                }
-            }
-        )
-    }
-    catch {
-        Write-Log -Message "Fehler bei Update-GuiText: $($_.Exception.Message)" -Level "Error"
-    }
 }
 
 #endregion
@@ -837,6 +805,102 @@ function Reset-LapsPasswordEx {
     return $result
 }
 
+# LAPS-Status aller Computer anhand der Ablaufzeiten. Passwörter werden dabei nicht gelesen.
+function Get-LapsOverview {
+    $attributes = @(Get-LapsSchemaAttribute | Where-Object { $_ -in @('msLAPS-PasswordExpirationTime', 'ms-Mcs-AdmPwdExpirationTime') })
+    if ($attributes.Count -eq 0) { throw "Das AD-Schema enthält keine LAPS-Attribute. Über 'LAPS Setup' lässt sich Windows LAPS einrichten." }
+    $now = Get-Date
+    $properties = @('Enabled', 'OperatingSystem', 'LastLogonDate', 'PrimaryGroupID') + $attributes
+    foreach ($computer in @(Get-ADComputer -Filter * -Properties $properties -ErrorAction Stop | Sort-Object Name)) {
+        $windowsExpiry = if ($attributes -contains 'msLAPS-PasswordExpirationTime') { ConvertFrom-LapsFileTime $computer.'msLAPS-PasswordExpirationTime' } else { $null }
+        $legacyExpiry = if ($attributes -contains 'ms-Mcs-AdmPwdExpirationTime') { ConvertFrom-LapsFileTime $computer.'ms-Mcs-AdmPwdExpirationTime' } else { $null }
+        $expiry = if ($null -ne $windowsExpiry) { $windowsExpiry } else { $legacyExpiry }
+        [PSCustomObject]@{
+            ComputerName = [string]$computer.Name
+            Status       = if ($computer.Enabled -eq $false) { "Deaktiviert" } elseif ($null -eq $expiry) { "Kein LAPS" } elseif ($expiry -lt $now) { "Abgelaufen" } else { "OK" }
+            LAPS         = if ($null -ne $windowsExpiry) { "Windows LAPS" } elseif ($null -ne $legacyExpiry) { "Legacy LAPS" } else { "-" }
+            Ablauf       = if ($null -ne $expiry) { $expiry.ToString('yyyy-MM-dd HH:mm') } else { "" }
+            LetzteAnmeldung = if ($computer.LastLogonDate) { $computer.LastLogonDate.ToString('yyyy-MM-dd') } else { "" }
+            Betriebssystem = [string]$computer.OperatingSystem
+            # Primäre Gruppen 516 und 521: Domänencontroller (LAPS sichert dort nur das DSRM-Passwort)
+            Rolle        = if ($computer.PrimaryGroupID -in @(516, 521)) { "Domänencontroller" } else { "" }
+            OU           = ([regex]::Split([string]$computer.DistinguishedName, '(?<!\\),', 'None') | Select-Object -Skip 1) -join ','
+        }
+    }
+}
+
+function Get-LapsPasswordHistory {
+    param([Parameter(Mandatory=$true)][string]$ComputerName)
+    if (-not (Get-Command -Name Get-LapsADPassword -ErrorAction SilentlyContinue)) { throw "Der Verlauf lässt sich nur mit dem Windows-LAPS-Modul lesen." }
+    foreach ($entry in @(Get-LapsADPassword -Identity $ComputerName -IncludeHistory -AsPlainText -ErrorAction Stop -WarningAction SilentlyContinue)) {
+        if ($null -eq $entry) { continue }
+        [PSCustomObject]@{
+            Konto = [string]$entry.Account
+            Passwort = [string]$entry.Password
+            Gesetzt = if ($entry.PasswordUpdateTime) { ([DateTime]$entry.PasswordUpdateTime).ToString('yyyy-MM-dd HH:mm:ss') } else { "" }
+            Ablauf = if ($entry.ExpirationTimestamp) { ([DateTime]$entry.ExpirationTimestamp).ToString('yyyy-MM-dd HH:mm:ss') } else { "" }
+            Quelle = [string]$entry.Source
+            Entschluesselung = [string]$entry.DecryptionStatus
+        }
+    }
+}
+
+# Tabellenfenster mit Filter. Mit -FileName erscheint eine Schaltfläche für den CSV-Export.
+function Show-LapsGrid {
+    param([string]$Title, [object[]]$Rows, [string]$Summary, [string]$FileName)
+    [xml]$gridXaml = @'
+<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Width="1050" Height="650" MinWidth="600" MinHeight="350" WindowStartupLocation="CenterScreen" Background="White" FontFamily="Segoe UI" FontSize="12">
+    <Grid Margin="12">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+        </Grid.RowDefinitions>
+        <TextBlock x:Name="gridSummary" Grid.Row="0" TextWrapping="Wrap" Margin="0,0,0,8"/>
+        <DockPanel Grid.Row="1" Margin="0,0,0,8">
+            <Button x:Name="gridExport" DockPanel.Dock="Right" Content="Export CSV" Width="110" Height="28" Margin="10,0,0,0"/>
+            <TextBlock Text="Filter:" DockPanel.Dock="Left" VerticalAlignment="Center" Margin="0,0,8,0"/>
+            <TextBox x:Name="gridFilter" Height="28" VerticalContentAlignment="Center"/>
+        </DockPanel>
+        <DataGrid x:Name="gridData" Grid.Row="2" IsReadOnly="True" AutoGenerateColumns="False" HeadersVisibility="Column" GridLinesVisibility="Horizontal" SelectionMode="Extended" AlternatingRowBackground="#F5F5F5"/>
+    </Grid>
+</Window>
+'@
+    $gridWindow = [Windows.Markup.XamlReader]::Load((New-Object System.Xml.XmlNodeReader $gridXaml))
+    $gridWindow.Title = $Title
+    $gridWindow.FindName("gridSummary").Text = $Summary
+    $gridData = $gridWindow.FindName("gridData")
+    $gridFilter = $gridWindow.FindName("gridFilter")
+    $gridExport = $gridWindow.FindName("gridExport")
+    # Spalten selbst anlegen: Die automatische Erzeugung funktioniert mit PowerShell-Objekten nicht
+    foreach ($name in $Rows[0].PSObject.Properties.Name) {
+        $column = New-Object System.Windows.Controls.DataGridTextColumn
+        $column.Header = $name
+        $column.Binding = New-Object System.Windows.Data.Binding($name)
+        $gridData.Columns.Add($column)
+    }
+    $gridData.ItemsSource = $Rows
+    $gridFilter.Add_TextChanged({
+        $pattern = "*$([System.Management.Automation.WildcardPattern]::Escape($gridFilter.Text))*"
+        $gridData.ItemsSource = @($Rows | Where-Object { (@($_.PSObject.Properties | ForEach-Object { $_.Value }) -join "`t") -like $pattern })
+    })
+    if (-not $FileName) { $gridExport.Visibility = [System.Windows.Visibility]::Collapsed }
+    $gridExport.Add_Click({
+        $saveDialog = New-Object System.Windows.Forms.SaveFileDialog
+        $saveDialog.Filter = "CSV Dateien (*.csv)|*.csv"
+        $saveDialog.FileName = "$($FileName)_$(Get-Date -Format 'yyyyMMdd_HHmmss').csv"
+        if ($saveDialog.ShowDialog() -ne [System.Windows.Forms.DialogResult]::OK) { return }
+        try {
+            @($gridData.ItemsSource) | Export-Csv -LiteralPath $saveDialog.FileName -NoTypeInformation -Encoding UTF8 -Delimiter ';' -ErrorAction Stop
+            [void][System.Windows.MessageBox]::Show("Gespeichert:`n$($saveDialog.FileName)", "Export", [System.Windows.MessageBoxButton]::OK, [System.Windows.MessageBoxImage]::Information)
+        }
+        catch { [void][System.Windows.MessageBox]::Show("Export fehlgeschlagen:`n$($_.Exception.Message)", "Fehler", [System.Windows.MessageBoxButton]::OK, [System.Windows.MessageBoxImage]::Error) }
+    })
+    [void]$gridWindow.ShowDialog()
+}
+
 # Baut aus dem abgerufenen Klartext-Passwort einen SecureString (nur für die interne Weitergabe)
 function ConvertTo-LapsSecureString {
     param([Parameter(Mandatory=$true)][AllowEmptyString()][string]$PlainText)
@@ -1057,6 +1121,11 @@ public class ProcessDPI {
                             <Button Name="btnExportAll" Content="Export All" Width="130" Height="30" Margin="0,0,10,5" ToolTip="Export all listed computers to CSV" Style="{StaticResource ModernButton}"/>
                             <Button Name="btnRotateAll" Content="Rotate All" Width="130" Height="30" Margin="0,0,0,5" ToolTip="Rotate passwords for all listed computers" Style="{StaticResource ModernButton}"/>
                         </WrapPanel>
+                        <WrapPanel Orientation="Horizontal">
+                            <Button Name="btnOverview" Content="LAPS Overview" Width="130" Height="30" Margin="0,0,10,5" ToolTip="Zeigt für alle Computer, ob LAPS aktiv ist und wann das Passwort abläuft (ohne Passwörter)" Style="{StaticResource ModernButton}"/>
+                            <Button Name="btnHistory" Content="History" Width="130" Height="30" Margin="0,0,10,5" ToolTip="Zeigt aktuelle und frühere Passwörter des Computers (nur Windows LAPS mit Verschlüsselung und Verlauf)" Style="{StaticResource ModernButton}"/>
+                            <Button Name="btnSetup" Content="LAPS Setup" Width="130" Height="30" Margin="0,0,0,5" ToolTip="Startet die Einrichtung von Windows LAPS (Schema, Rechte, Gruppenrichtlinie)" Style="{StaticResource ModernButton}"/>
+                        </WrapPanel>
                     </StackPanel>
 
                     <Grid DockPanel.Dock="Bottom">
@@ -1161,7 +1230,7 @@ public class ProcessDPI {
     $controls = @{}
     @("txtComputerName", "btnRefreshAdList", "lstAdComputers", "txtFilter", "txtLapsUser", "txtLapsPasswordDisplay", "txtPasswordExpiry",
             "txtPasswordLastSet", "txtLapsVersion", "btnGetLapsPassword", "btnResetLapsPassword", "btnCopyPassword", "btnCheckLapsStatus", "btnRunPolicyProcessing", "btnRunDiagnostics",
-      "btnExportSelected", "btnExportAll", "btnRotateAll",
+      "btnExportSelected", "btnExportAll", "btnRotateAll", "btnOverview", "btnHistory", "btnSetup",
       "ellipseLapsInstalled", "lblLapsInstalledStatus", "ellipseGpoStatus", "lblGpoStatus", "txtPolicyDetails", 
       "txtStatus", "lblFooter", "lblVersion", "lblModuleStatus") | ForEach-Object {
         $controls[$_] = $window.FindName($_)
@@ -1598,6 +1667,60 @@ $global:UpdateStatus = {
                 [System.Windows.Input.Mouse]::OverrideCursor = $null
             }
         }
+    })
+
+    # Übersicht aller Computer (liest nur Ablaufzeiten, keine Passwörter)
+    $controls.btnOverview.Add_Click({
+        & $global:UpdateStatus -IsLapsCheck "Lese LAPS-Status aller Computer..."
+        [System.Windows.Input.Mouse]::OverrideCursor = [System.Windows.Input.Cursors]::Wait
+        try {
+            $rows = @(Get-LapsOverview)
+            [System.Windows.Input.Mouse]::OverrideCursor = $null
+            $summary = "$($rows.Count) Computer: " + (@($rows | Group-Object Status | Sort-Object Name | ForEach-Object { "$($_.Count) $($_.Name)" }) -join ", ")
+            & $global:UpdateStatus -IsLapsCheck $summary "OK"
+            Show-LapsGrid -Title "LAPS Overview" -Rows $rows -Summary $summary -FileName "LAPS_Uebersicht"
+        }
+        catch {
+            & $global:UpdateStatus -IsLapsCheck "Fehler bei der LAPS-Übersicht: $($_.Exception.Message)" "Error"
+            [void][System.Windows.MessageBox]::Show("Fehler bei der LAPS-Übersicht:`n$($_.Exception.Message)", "Fehler", [System.Windows.MessageBoxButton]::OK, [System.Windows.MessageBoxImage]::Error)
+        }
+        finally { [System.Windows.Input.Mouse]::OverrideCursor = $null }
+    })
+
+    # Aktuelles und frühere Passwörter des gewählten Computers
+    $controls.btnHistory.Add_Click({
+        $computer = $controls.txtComputerName.Text.Trim()
+        if ([string]::IsNullOrWhiteSpace($computer)) {
+            [void][System.Windows.MessageBox]::Show("Bitte einen Computernamen eingeben oder auswaehlen.", "Hinweis", [System.Windows.MessageBoxButton]::OK, [System.Windows.MessageBoxImage]::Information)
+            return
+        }
+        try {
+            $rows = @(Get-LapsPasswordHistory -ComputerName $computer)
+            if ($rows.Count -eq 0) {
+                & $global:UpdateStatus -IsLapsCheck "Keine Passwörter für $computer gefunden." "Warning"
+                return
+            }
+            & $global:UpdateStatus -IsLapsCheck "Passwortverlauf für $computer gelesen ($($rows.Count) Einträge)." "OK"
+            Show-LapsGrid -Title "Passwortverlauf $computer" -Rows $rows -Summary "Aktuelles Passwort zuerst. Einen Verlauf gibt es nur mit Verschlüsselung und einer Verlaufsgröße über 0 in der Richtlinie."
+        }
+        catch {
+            & $global:UpdateStatus -IsLapsCheck "Fehler beim Lesen des Passwortverlaufs: $($_.Exception.Message)" "Error"
+            [void][System.Windows.MessageBox]::Show("Fehler beim Lesen des Passwortverlaufs:`n$($_.Exception.Message)", "Fehler", [System.Windows.MessageBoxButton]::OK, [System.Windows.MessageBoxImage]::Error)
+        }
+    })
+
+    # Einrichtungs-Tool als Administrator starten
+    $controls.btnSetup.Add_Click({
+        $setupScript = Join-Path -Path $script:ScriptPath -ChildPath "Install\LAPS_INSTALL.ps1"
+        if (-not (Test-Path -LiteralPath $setupScript)) {
+            [void][System.Windows.MessageBox]::Show("Das Einrichtungs-Tool wurde nicht gefunden:`n$setupScript", "LAPS Setup", [System.Windows.MessageBoxButton]::OK, [System.Windows.MessageBoxImage]::Warning)
+            return
+        }
+        try {
+            Start-Process -FilePath "powershell.exe" -Verb RunAs -ArgumentList "-NoProfile -ExecutionPolicy Bypass -STA -File `"$setupScript`"" -ErrorAction Stop
+            & $global:UpdateStatus -IsLapsCheck "LAPS Setup gestartet."
+        }
+        catch { & $global:UpdateStatus -IsLapsCheck "LAPS Setup wurde nicht gestartet: $($_.Exception.Message)" "Warning" }
     })
 
     # LAPS-Status des lokalen Systems ermitteln und anzeigen (gemeinsam für Button und Programmstart)

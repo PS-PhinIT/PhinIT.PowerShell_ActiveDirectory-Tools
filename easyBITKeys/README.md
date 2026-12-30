@@ -1,6 +1,6 @@
 # easyBITKEYS
 
-**Version:** 0.7.2  
+**Version:** 0.7.3  
 **Datei:** `easyBITKEYS.ps1`  
 **Autor:** Andreas Hepp  
 **Letztes Update:** 30.12.2026
@@ -19,7 +19,7 @@
   - **Grün**: jünger als 7 Monate
   - **Orange**: 7 bis unter 12 Monate
   - **Rot**: 12 Monate oder älter
-- Suche (Computername, Key ID, Key oder alle Felder) und Filter (Alter, „No key available“)
+- Suche (Computername, Key ID, Key oder alle Felder) und Filter (Alter, „No key available“) lassen sich kombinieren und bleiben nach dem Aktualisieren erhalten
 - Spaltensortierung per Klick auf den Spaltenkopf (auf-/absteigend, Datum chronologisch)
 - CSV-Export der aktuell angezeigten Einträge inkl. Key ID (berücksichtigt Suche/Filter), Dateiname `BitLocker_Keys_<Zeitstempel>.csv`
 - Key in Zwischenablage kopieren (`Copy Key` oder `Strg+C` in der Liste) – die Zwischenablage wird nach **30 Sekunden** automatisch geleert (`$ClipboardClearSeconds`, `0` = deaktiviert) sowie beim Schließen des Tools
