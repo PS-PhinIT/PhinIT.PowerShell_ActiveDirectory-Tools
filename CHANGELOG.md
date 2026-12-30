@@ -5,6 +5,9 @@
 ### Geändert
 - easyBITKEYS 0.7.1: CSV-Export schlägt `BitLocker_Keys_<Zeitstempel>.csv` als Dateinamen vor.
 
+### Dokumentation
+- `README.md` und `easyLAPS/README.md`: Dateinamen der CSV-Exporte ergänzt.
+
 ## 2026-10-14 – Funktionserweiterung BitLocker-/LAPS-Auslesen
 
 ### Hinzugefügt / Behoben

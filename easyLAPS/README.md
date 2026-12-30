@@ -13,7 +13,7 @@
 - LAPS-Passwort für Einzelcomputer zurücksetzen
 - AD-Computerliste laden und per Namen filtern
 - Passwort in Zwischenablage kopieren – wird nach **30 Sekunden** und beim Schließen automatisch geleert
-- CSV-Export für einen oder alle Computer
+- CSV-Export für einen oder alle Computer, Dateiname `LAPS_Export_<Computer>_<Zeitstempel>.csv` bzw. `LAPS_Export_ALL_<Zeitstempel>.csv`
 - Passwortrotation für alle gelisteten Computer
 - Lokaler LAPS-Status-/Richtlinien-Check (Windows LAPS `laps.dll`/Modul, Legacy `AdmPwd.dll`; Richtlinienquellen CSP, GPO, lokale Konfiguration, Legacy)
 - Skalierbares Fenster (Mindestgröße 700×1000)

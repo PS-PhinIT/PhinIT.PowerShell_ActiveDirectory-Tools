@@ -32,6 +32,13 @@ Sammlung von PowerShell-GUI-Tools (WPF) für die Active-Directory-Administration
 
 Laufzeitdaten (`Logs/`, CSV-Exporte, Diagnose-ZIPs) werden neben dem jeweiligen Skript erzeugt und sind per `.gitignore` ausgeschlossen.
 
+Vorgeschlagene Dateinamen der CSV-Exporte (`<Zeitstempel>` = `yyyyMMdd_HHmmss`):
+
+| Tool | Dateiname |
+|---|---|
+| easyBITKEYS | `BitLocker_Keys_<Zeitstempel>.csv` |
+| easyLAPS | `LAPS_Export_<Computer>_<Zeitstempel>.csv`, für alle Computer `LAPS_Export_ALL_<Zeitstempel>.csv` |
+
 ## Konventionen
 
 - **Keine Versionsnummern in Dateinamen.** Die Version steht im Skript, im jeweiligen `README.md` und im `CHANGELOG.md`.
