@@ -1,9 +1,9 @@
 # easyLAPS – AD LAPS Passwort-Manager (GUI)
 
-**Version:** 0.5.0  
+**Version:** 0.5.1  
 **Datei:** `easyLAPS.ps1`  
 **Autor:** Andreas Hepp  
-**Letztes Update:** 14.10.2026
+**Letztes Update:** 30.12.2026
 
 **easyLAPS** ist ein PowerShell-WPF-Tool zum Auslesen und Verwalten von LAPS-Passwörtern im Active Directory.
 
@@ -13,7 +13,7 @@
 - LAPS-Passwort für Einzelcomputer zurücksetzen
 - AD-Computerliste laden und per Namen filtern
 - Passwort in Zwischenablage kopieren – wird nach **30 Sekunden** und beim Schließen automatisch geleert
-- CSV-Export für einen oder alle Computer
+- CSV-Export für einen oder alle Computer, Dateiname `LAPS_Export_<Computer>_<Zeitstempel>.csv` bzw. `LAPS_Export_ALL_<Zeitstempel>.csv`
 - Passwortrotation für alle gelisteten Computer
 - Lokaler LAPS-Status-/Richtlinien-Check (Windows LAPS `laps.dll`/Modul, Legacy `AdmPwd.dll`; Richtlinienquellen CSP, GPO, lokale Konfiguration, Legacy)
 - Skalierbares Fenster (Mindestgröße 700×1000)
@@ -23,6 +23,8 @@
 	- **Windows LAPS** (`Get-LapsADPassword`, `Set-LapsADPasswordExpirationTime`)
 	- **Legacy LAPS (AdmPwd)** (`Get-AdmPwdPassword`, `Reset-AdmPwdPassword`)
 	- **Direktes Lesen der AD-Attribute** über das ActiveDirectory-Modul, wenn keine LAPS-Module vorhanden sind
+
+Der CSV-Export enthält die Spalte **Status**: `OK` oder `Fehler: <Ursache>`; Benutzer und Passwort bleiben bei Fehlern leer.
 
 ## 🔎 Auslese-Reihenfolge
 
@@ -78,6 +80,7 @@ Für eine schnelle Erfolgskontrolle nach Policy-/Reset-Aktionen prüfe im Kanal
 ## 🔐 Sicherheitshinweise
 
 - CSV-Exporte enthalten Passwörter im **Klartext** – nur in geschützten Speicherorten ablegen und nach Gebrauch löschen.
+- Wer LAPS-Passwörter liest, lässt sich im AD protokollieren (Schaltfläche 5 in [`Install/LAPS_INSTALL.ps1`](Install/README.md)).
 - Passwörter werden nicht geloggt; Logs liegen unter `Logs\` neben dem Skript (rotierend).
 - Benutzereinstellungen: `HKCU:\Software\easyIT\easyLAPS`.
 - Siehe auch [`SECURITY.md`](../SECURITY.md).

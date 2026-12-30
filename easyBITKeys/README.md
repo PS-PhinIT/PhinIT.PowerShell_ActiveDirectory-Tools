@@ -1,9 +1,9 @@
 # easyBITKEYS
 
-**Version:** 0.7.0  
+**Version:** 0.7.2  
 **Datei:** `easyBITKEYS.ps1`  
 **Autor:** Andreas Hepp  
-**Letztes Update:** 14.10.2026
+**Letztes Update:** 30.12.2026
 
 `easyBITKEYS` liest BitLocker-Wiederherstellungsschlüssel (`msFVE-RecoveryInformation`) aus Active Directory und zeigt sie in einer WPF-GUI farbcodiert an.
 
@@ -21,7 +21,7 @@
   - **Rot**: 12 Monate oder älter
 - Suche (Computername, Key ID, Key oder alle Felder) und Filter (Alter, „No key available“)
 - Spaltensortierung per Klick auf den Spaltenkopf (auf-/absteigend, Datum chronologisch)
-- CSV-Export der aktuell angezeigten Einträge inkl. Key ID (berücksichtigt Suche/Filter)
+- CSV-Export der aktuell angezeigten Einträge inkl. Key ID (berücksichtigt Suche/Filter), Dateiname `BitLocker_Keys_<Zeitstempel>.csv`
 - Key in Zwischenablage kopieren (`Copy Key` oder `Strg+C` in der Liste) – die Zwischenablage wird nach **30 Sekunden** automatisch geleert (`$ClipboardClearSeconds`, `0` = deaktiviert) sowie beim Schließen des Tools
 - Entfernen eines AD-Eintrags nach Bestätigung mit Computername, Key ID und Datum (nur im AD-Modus)
 

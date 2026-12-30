@@ -1,5 +1,22 @@
 # Changelog
 
+## 2026-12-30 – Audit
+
+### Hinzugefügt
+- `easyLAPS/Install/LAPS_INSTALL.ps1`: Überwachung der Passwortabrufe aktivieren.
+- easyLAPS 0.5.1: Spalte „Status“ im CSV-Export.
+
+### Sicherheit / Behoben
+- easyBITKEYS 0.7.2 und easyLAPS 0.5.1: Löschen, Zurücksetzen, Rotieren und „Export All“ mit „Nein“ als Vorauswahl; Fehler bei Meldungsfenstern, Client Mode und CSV-Export behoben (Details in den Tool-Changelogs).
+
+## 2026-12-30 – Export-Dateiname
+
+### Geändert
+- easyBITKEYS 0.7.1: CSV-Export schlägt `BitLocker_Keys_<Zeitstempel>.csv` als Dateinamen vor.
+
+### Dokumentation
+- `README.md` und `easyLAPS/README.md`: Dateinamen der CSV-Exporte ergänzt.
+
 ## 2026-10-14 – Funktionserweiterung BitLocker-/LAPS-Auslesen
 
 ### Hinzugefügt / Behoben

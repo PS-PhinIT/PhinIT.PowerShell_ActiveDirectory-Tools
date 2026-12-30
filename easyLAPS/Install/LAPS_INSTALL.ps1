@@ -9,6 +9,7 @@
       2. Computer-Selbstrechte auf einer OU setzen (Set-LapsADComputerSelfPermission)
       3. Leserechte für eine Gruppe delegieren (Set-LapsADReadPasswordPermission)
       4. Reset-Rechte für eine Gruppe delegieren (Set-LapsADResetPasswordPermission)
+      5. Überwachung der Passwortabrufe aktivieren (Set-LapsADAuditing)
       - Berechtigungen einer OU anzeigen (Find-LapsADExtendedRights)
       - LAPS-Test für einen Computer (Get-LapsADPassword) - das Passwort wird NICHT angezeigt
 
@@ -208,6 +209,31 @@ function Set-LapsGroupPermissionOnOU {
     }
 }
 
+# Protokolliert Passwortabrufe als Ereignis 4662 im Sicherheitsprotokoll der Domänencontroller
+function Set-LapsAuditingOnOU {
+    $ou = Get-ValidatedOU
+    if (-not $ou -or -not (Test-RequiredModule -Name LAPS)) { return }
+    if (-not (Get-Command -Name Set-LapsADAuditing -ErrorAction SilentlyContinue)) {
+        Show-ErrorMessage "Set-LapsADAuditing ist in der installierten Version des LAPS-Moduls nicht vorhanden."
+        return
+    }
+    if (-not (Confirm-Action -Text "Erfolgreiche und fehlgeschlagene Abrufe von LAPS-Passwörtern durch alle Benutzer protokollieren für:`n$ou`n`nFortfahren?")) { return }
+    try {
+        # S-1-1-0 = Jeder/Everyone, unabhängig von der Sprache des Systems
+        $everyone = (New-Object System.Security.Principal.SecurityIdentifier('S-1-1-0')).Translate([System.Security.Principal.NTAccount]).Value
+        Invoke-WithWaitCursor {
+            $output = Set-LapsADAuditing -Identity $ou -AuditedPrincipals $everyone -AuditType Success, Failure -ErrorAction Stop | Out-String
+            if ($output.Trim()) { Write-UiLog $output.Trim() }
+        }
+        Write-UiLog "Überwachung aktiviert: $ou"
+        Show-Info "Überwachung aktiviert für:`n$ou`n`nZusätzlich muss auf den Domänencontrollern die Überwachungsrichtlinie 'Verzeichnisdienstzugriff' aktiv sein (Ereignis 4662)." "Erfolg"
+    }
+    catch {
+        Write-UiLog "Überwachung: FEHLER - $($_.Exception.Message)"
+        Show-ErrorMessage "Fehler beim Aktivieren der Überwachung:`n$($_.Exception.Message)"
+    }
+}
+
 function Show-LapsPermissionOnOU {
     $ou = Get-ValidatedOU
     if (-not $ou -or -not (Test-RequiredModule -Name LAPS)) { return }
@@ -306,8 +332,8 @@ function New-InputBox {
 
 $form = New-Object System.Windows.Forms.Form
 $form.Text = "Windows LAPS – Einrichtung (Schema, Rechte, Test)"
-$form.Size = New-Object System.Drawing.Size(580, 720)
-$form.MinimumSize = New-Object System.Drawing.Size(580, 720)
+$form.Size = New-Object System.Drawing.Size(580, 760)
+$form.MinimumSize = New-Object System.Drawing.Size(580, 760)
 $form.StartPosition = "CenterScreen"
 
 $form.Controls.Add((New-Label -Text "Ziel-OU (DistinguishedName):" -X 20 -Y 15))
@@ -325,19 +351,20 @@ $btnSchema = New-ActionButton -Text "1. Schema prüfen / erweitern" -X 20 -Y 130
 $btnSelf = New-ActionButton -Text "2. Computer-Selbstrechte auf OU setzen" -X 20 -Y 170
 $btnRead = New-ActionButton -Text "3. Leserechte für Gruppe delegieren" -X 20 -Y 210
 $btnReset = New-ActionButton -Text "4. Reset-Rechte für Gruppe delegieren" -X 20 -Y 250
-$btnShowRights = New-ActionButton -Text "Berechtigungen der OU anzeigen" -X 20 -Y 290
-$form.Controls.AddRange(@($btnSchema, $btnSelf, $btnRead, $btnReset, $btnShowRights))
+$btnAudit = New-ActionButton -Text "5. Passwortabrufe überwachen (Auditing)" -X 20 -Y 290
+$btnShowRights = New-ActionButton -Text "Berechtigungen der OU anzeigen" -X 20 -Y 330
+$form.Controls.AddRange(@($btnSchema, $btnSelf, $btnRead, $btnReset, $btnAudit, $btnShowRights))
 
-$form.Controls.Add((New-Label -Text "Computername für LAPS-Test:" -X 20 -Y 335))
-$txtComputer = New-InputBox -X 20 -Y 355 -Width 380
+$form.Controls.Add((New-Label -Text "Computername für LAPS-Test:" -X 20 -Y 375))
+$txtComputer = New-InputBox -X 20 -Y 395 -Width 380
 $txtComputer.Text = $env:COMPUTERNAME
 $form.Controls.Add($txtComputer)
-$btnTest = New-ActionButton -Text "LAPS testen" -X 410 -Y 351 -Width 130
+$btnTest = New-ActionButton -Text "LAPS testen" -X 410 -Y 391 -Width 130
 $btnTest.Anchor = [System.Windows.Forms.AnchorStyles]'Top,Right'
 $form.Controls.Add($btnTest)
 
 $txtLog = New-Object System.Windows.Forms.TextBox
-$txtLog.Location = New-Object System.Drawing.Point(20, 395)
+$txtLog.Location = New-Object System.Drawing.Point(20, 435)
 $txtLog.Size = New-Object System.Drawing.Size(520, 220)
 $txtLog.Multiline = $true
 $txtLog.ReadOnly = $true
@@ -346,7 +373,7 @@ $txtLog.Font = New-Object System.Drawing.Font("Consolas", 9)
 $txtLog.Anchor = [System.Windows.Forms.AnchorStyles]'Top,Bottom,Left,Right'
 $form.Controls.Add($txtLog)
 
-$btnExit = New-ActionButton -Text "Beenden" -X 20 -Y 625
+$btnExit = New-ActionButton -Text "Beenden" -X 20 -Y 665
 $btnExit.Anchor = [System.Windows.Forms.AnchorStyles]'Bottom,Left,Right'
 $form.Controls.Add($btnExit)
 
@@ -365,6 +392,7 @@ $btnSchema.Add_Click({ Update-LapsSchemaWithConfirmation })
 $btnSelf.Add_Click({ Set-LapsComputerSelfPermissionOnOU })
 $btnRead.Add_Click({ Set-LapsGroupPermissionOnOU -Type Read })
 $btnReset.Add_Click({ Set-LapsGroupPermissionOnOU -Type Reset })
+$btnAudit.Add_Click({ Set-LapsAuditingOnOU })
 $btnShowRights.Add_Click({ Show-LapsPermissionOnOU })
 $btnTest.Add_Click({ Test-LapsForComputer })
 $btnExit.Add_Click({ $form.Close() })

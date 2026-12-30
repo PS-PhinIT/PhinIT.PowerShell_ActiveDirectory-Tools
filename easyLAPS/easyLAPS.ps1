@@ -40,10 +40,10 @@ if ($MyInvocation.MyCommand.CommandType -eq "ExternalScript") {
 # Skriptinformationen
 $script:ScriptInfo = @{
     AppName = "easyLAPS"
-    ScriptVersion = "0.5.0"
+    ScriptVersion = "0.5.1"
     Author = "Andreas Hepp"
     ThemeColor = "#0078D7"
-    LastUpdate = "2026-10-14"
+    LastUpdate = "2026-12-30"
     Company = "PhinIT"
     Website = "https://www.phinit.de"
     Description = "Local Admin Password Solution fuer Windows-Umgebungen"
@@ -104,41 +104,6 @@ catch {
 }
 #endregion
 
-
-#region [2.0 | Debug und Logging]
-function Write-DebugMessage {
-    param (
-        [Parameter(Mandatory=$true)][string]$Message,
-        [Parameter(Mandatory=$false)][ValidateSet("Info", "Warning", "Error", "Success")][string]$Level = "Info",
-        [Parameter(Mandatory=$false)][switch]$NoNewLine
-    )
-    
-    # Wenn Debug-Modus nicht aktiviert ist, nichts tun
-    if (-not $script:DebugMode) { return }
-    
-    # Zeitstempel für die Ausgabe
-    $timestamp = Get-Date -Format "yyyy-MM-dd HH:mm:ss"
-    
-    # Farben je nach Meldungstyp
-    $foregroundColor = switch ($Level) {
-        "Error"   { "Red" }
-        "Warning" { "Yellow" }
-        "Success" { "Green" }
-        "Info"    { "Cyan" }
-        default   { "White" }
-    }
-    
-    # Ausgabe formatieren
-    $formattedMessage = "[$timestamp] [$Level] $Message"
-    
-    # Ausgabe in Konsole
-    if ($NoNewLine) {
-        Write-Host $formattedMessage -ForegroundColor $foregroundColor -NoNewline
-    } else {
-        Write-Host $formattedMessage -ForegroundColor $foregroundColor
-    }
-}
-#endregion
 
 #region [2.1 | Logging]
 function Write-Log {
@@ -212,54 +177,6 @@ function Invoke-LogRotation {
         # Fehler beim Log-Rotation - nur in Konsole ausgeben, nicht ins Log schreiben (Vermeidung von Rekursion)
         Write-Host "Fehler bei Log-Rotation: $($_.Exception.Message)" -ForegroundColor Red
     }
-}
-#endregion
-
-#region [2.2 | Fehlerbehandlung]
-function Get-FormattedError {
-    param (
-        [Parameter(Mandatory=$true)][System.Management.Automation.ErrorRecord]$ErrorRecord,
-        [Parameter(Mandatory=$false)][string]$DefaultText = "Ein unbekannter Fehler ist aufgetreten."
-    )
-    
-    if ($null -eq $ErrorRecord) { return $DefaultText }
-    
-    try {
-        $errorMessage = $ErrorRecord.Exception.Message
-        $errorPosition = $ErrorRecord.InvocationInfo.PositionMessage
-        $errorType = $ErrorRecord.Exception.GetType().Name
-        
-        return "[$errorType] $errorMessage`n$errorPosition"
-    }
-    catch {
-        return $DefaultText
-    }
-}
-
-function Show-ErrorMessage {
-    param (
-        [Parameter(Mandatory=$true)][string]$Message,
-        [Parameter(Mandatory=$false)][string]$Title = "Fehler",
-        [Parameter(Mandatory=$false)][System.Management.Automation.ErrorRecord]$ErrorRecord
-    )
-    
-    $detailedMessage = $Message
-    
-    if ($ErrorRecord) {
-        $errorDetails = Get-FormattedError -ErrorRecord $ErrorRecord
-        $detailedMessage += "`n`nDetails: $errorDetails"
-    }
-    
-    # Fehler loggen
-    Write-Log -Message $detailedMessage -Level "Error"
-    
-    # MessageBox anzeigen
-    [System.Windows.MessageBox]::Show(
-        $detailedMessage,
-        $Title,
-        [System.Windows.MessageBoxButton]::OK,
-        [System.Windows.MessageBoxImage]::Error
-    )
 }
 #endregion
 
@@ -380,22 +297,6 @@ function Update-GuiText {
     }
 }
 
-function Show-MessageBox {
-    param (
-        [Parameter(Mandatory=$true)][string]$Message,
-        [Parameter(Mandatory=$false)][string]$Title = "Information",
-        [Parameter(Mandatory=$false)][System.Windows.MessageBoxButton]$Button = [System.Windows.MessageBoxButton]::OK,
-        [Parameter(Mandatory=$false)][System.Windows.MessageBoxImage]$Icon = [System.Windows.MessageBoxImage]::Information
-    )
-    
-    try {
-        return [System.Windows.MessageBox]::Show($Message, $Title, $Button, $Icon)
-    }
-    catch {
-        Write-Log -Message "Fehler beim Anzeigen der MessageBox: $($_.Exception.Message)" -Level "Error"
-        return [System.Windows.MessageBoxResult]::None
-    }
-}
 #endregion
 
 #region [2.4 | Registry-Funktionen]
@@ -421,29 +322,6 @@ function Get-RegistryValue {
     }
 }
 
-function Set-RegistryValue {
-    param (
-        [Parameter(Mandatory=$true)][string]$Path,
-        [Parameter(Mandatory=$true)][string]$Name,
-        [Parameter(Mandatory=$true)]$Value,
-        [Parameter(Mandatory=$false)][string]$Type = "String"
-    )
-    
-    try {
-        # Sicherstellen, dass der Registry-Pfad existiert
-        if (-not (Test-Path -Path $Path)) {
-            New-Item -Path $Path -Force | Out-Null
-        }
-        
-        # Wert setzen
-        New-ItemProperty -Path $Path -Name $Name -Value $Value -PropertyType $Type -Force | Out-Null
-        return $true
-    }
-    catch {
-        Write-Log -Message "Fehler beim Setzen des Registry-Werts '$Name': $($_.Exception.Message)" -Level "Error"
-        return $false
-    }
-}
 #endregion
 
 #region [2.6 | LAPS Helper Functions]
@@ -459,6 +337,7 @@ function Export-LapsPasswordToCsv {
     
     try {
         $exportData = New-Object System.Collections.Generic.List[object]
+        $failCount = 0
         $totalComputers = $ComputerList.Count
         $currentComputer = 0
         
@@ -478,27 +357,30 @@ function Export-LapsPasswordToCsv {
                     PasswordExpires = if ($lapsData.PasswordExpiresTimestamp) { $lapsData.PasswordExpiresTimestamp.ToString('yyyy-MM-dd HH:mm:ss') } else { "N/A" }
                     PasswordLastSet = if ($lapsData.PasswordLastSetTimestamp) { $lapsData.PasswordLastSetTimestamp.ToString('yyyy-MM-dd HH:mm:ss') } else { "N/A" }
                     LapsVersion = $lapsData.LapsVersion
+                    Status = "OK"
                     ExportDate = (Get-Date).ToString('yyyy-MM-dd HH:mm:ss')
                 })
             }
             else {
+                $failCount++
                 Write-Log "Fehler beim Exportieren von $computer : $($lapsData.ErrorMessage)" -Level "Warning"
                 $exportData.Add([PSCustomObject]@{
                     ComputerName = $computer
-                    UserName = "ERROR"
-                    Password = $lapsData.ErrorMessage
+                    UserName = ""
+                    Password = ""
                     PasswordExpires = "N/A"
                     PasswordLastSet = "N/A"
                     LapsVersion = "N/A"
+                    Status = "Fehler: $($lapsData.ErrorMessage)"
                     ExportDate = (Get-Date).ToString('yyyy-MM-dd HH:mm:ss')
                 })
             }
         }
         
         # Export to CSV
-        $exportData | Export-Csv -Path $FilePath -NoTypeInformation -Encoding UTF8 -Delimiter ';'
+        $exportData | Export-Csv -LiteralPath $FilePath -NoTypeInformation -Encoding UTF8 -Delimiter ';' -ErrorAction Stop
         Write-Log "CSV-Export abgeschlossen: $FilePath ($($exportData.Count) Einträge)" -Level "Info"
-        return @{ Success = $true; Count = $exportData.Count; FilePath = $FilePath }
+        return @{ Success = $true; Count = $exportData.Count; FailCount = $failCount; FilePath = $FilePath }
     }
     catch {
         Write-Log "Fehler beim CSV-Export: $($_.Exception.Message)" -Level "Error"
@@ -821,8 +703,7 @@ function Get-LapsPasswordEx {
 function Reset-LapsPasswordEx {
     param(
         [Parameter(Mandatory=$true)][string]$ComputerName,
-        [Parameter(Mandatory=$false)][string]$Domain = $null,
-        [Parameter(Mandatory=$false)][switch]$Force
+        [Parameter(Mandatory=$false)][string]$Domain = $null
     )
     
     $result = @{
@@ -945,15 +826,17 @@ function Convert-SecureStringToPlainText {
         [Parameter(Mandatory=$true)][System.Security.SecureString]$SecureString
     )
     
+    $bstr = [IntPtr]::Zero
     try {
         $bstr = [System.Runtime.InteropServices.Marshal]::SecureStringToBSTR($SecureString)
-        $plainText = [System.Runtime.InteropServices.Marshal]::PtrToStringBSTR($bstr)
-        [System.Runtime.InteropServices.Marshal]::ZeroFreeBSTR($bstr)
-        return $plainText
+        return [System.Runtime.InteropServices.Marshal]::PtrToStringBSTR($bstr)
     }
     catch {
         Write-Log "Fehler beim Konvertieren des SecureString: $($_.Exception.Message)" -Level "Error"
         return ""
+    }
+    finally {
+        if ($bstr -ne [IntPtr]::Zero) { [System.Runtime.InteropServices.Marshal]::ZeroFreeBSTR($bstr) }
     }
 }
 #endregion
@@ -1245,7 +1128,7 @@ public class ProcessDPI {
         if ($_.Exception.InnerException) {
             $errorMsg += "`nInner Exception: $($_.Exception.InnerException.Message)"
         }
-        [System.Windows.MessageBox]::Show($errorMsg, "Fehler", [System.Windows.MessageBoxButton]::OK, [System.Windows.MessageBoxImage]::Error)
+        [void][System.Windows.MessageBox]::Show($errorMsg, "Fehler", [System.Windows.MessageBoxButton]::OK, [System.Windows.MessageBoxImage]::Error)
         return $null
     }
 
@@ -1263,7 +1146,7 @@ public class ProcessDPI {
 
     # Tastenkombinationen definieren
     $window.Add_KeyDown({
-        param($source, $e)
+        param($eventSender, $e)
         
         # Strg+P für Status & Richtlinien prüfen
         if ($e.Key -eq 'P' -and $e.KeyboardDevice.Modifiers -eq 'Control') {
@@ -1485,7 +1368,7 @@ $global:UpdateStatus = {
 
         if ([string]::IsNullOrWhiteSpace($computer)) {
             & $global:UpdateStatus -IsLapsCheck "Bitte einen Computernamen eingeben oder auswaehlen." "Warning"
-            [System.Windows.MessageBox]::Show("Bitte einen Computernamen eingeben oder auswaehlen.", "Hinweis", [System.Windows.MessageBoxButton]::OK, [System.Windows.MessageBoxImage]::Information)
+            [void][System.Windows.MessageBox]::Show("Bitte einen Computernamen eingeben oder auswaehlen.", "Hinweis", [System.Windows.MessageBoxButton]::OK, [System.Windows.MessageBoxImage]::Information)
             return
         }
 
@@ -1497,25 +1380,26 @@ $global:UpdateStatus = {
         $computer = $controls.txtComputerName.Text
         if ([string]::IsNullOrWhiteSpace($computer)) {
             & $global:UpdateStatus -IsLapsCheck "Bitte einen Computernamen eingeben oder auswaehlen, um den Status zu pruefen." "Error"
-            [System.Windows.MessageBox]::Show("Bitte einen Computernamen eingeben oder auswaehlen.", "Hinweis", [System.Windows.MessageBoxButton]::OK, [System.Windows.MessageBoxImage]::Information)
+            [void][System.Windows.MessageBox]::Show("Bitte einen Computernamen eingeben oder auswaehlen.", "Hinweis", [System.Windows.MessageBoxButton]::OK, [System.Windows.MessageBoxImage]::Information)
             return
         }
         $confirm = [System.Windows.MessageBox]::Show(
             "Moechten Sie das LAPS Passwort fuer '$computer' wirklich jetzt zuruecksetzen?", 
             "Bestaetigung", 
             [System.Windows.MessageBoxButton]::YesNo, 
-            [System.Windows.MessageBoxImage]::Question
+            [System.Windows.MessageBoxImage]::Question,
+            [System.Windows.MessageBoxResult]::No
         )
         
         if ($confirm -eq 'Yes') {
             & $global:UpdateStatus -IsLapsCheck "Setze LAPS Passwort fuer $computer zurueck..."
             try {
                 # Use the improved function for resetting LAPS passwords
-                $resetResult = Reset-LapsPasswordEx -ComputerName $computer -Force
+                $resetResult = Reset-LapsPasswordEx -ComputerName $computer
                 
                 if ($resetResult.Success) {
                     & $global:UpdateStatus -IsLapsCheck "LAPS Passwort fuer $computer erfolgreich zurueckgesetzt. Es kann einige Zeit dauern, bis es aktiv wird."
-                    [System.Windows.MessageBox]::Show(
+                    [void][System.Windows.MessageBox]::Show(
                         "LAPS Passwort fuer '$computer' erfolgreich zurueckgesetzt. LAPS Version: $($resetResult.LapsVersion)", 
                         "Erfolg", 
                         [System.Windows.MessageBoxButton]::OK, 
@@ -1529,12 +1413,12 @@ $global:UpdateStatus = {
                     $controls.txtLapsVersion.Text = $resetResult.LapsVersion
                 } else {
                     & $global:UpdateStatus -IsLapsCheck "Fehler beim Zuruecksetzen des LAPS-Passworts: $($resetResult.ErrorMessage)" "Error"
-                    [System.Windows.MessageBox]::Show("Fehler beim Zuruecksetzen des LAPS-Passworts: $($resetResult.ErrorMessage)", "Fehler", [System.Windows.MessageBoxButton]::OK, [System.Windows.MessageBoxImage]::Error)
+                    [void][System.Windows.MessageBox]::Show("Fehler beim Zuruecksetzen des LAPS-Passworts: $($resetResult.ErrorMessage)", "Fehler", [System.Windows.MessageBoxButton]::OK, [System.Windows.MessageBoxImage]::Error)
                 }
             }
             catch {
                 & $global:UpdateStatus -IsLapsCheck "Fehler beim Zuruecksetzen des LAPS-Passworts: $($_.Exception.Message)" "Error"
-                [System.Windows.MessageBox]::Show("Fehler beim Zuruecksetzen des LAPS-Passworts: $($_.Exception.Message)", "Fehler", [System.Windows.MessageBoxButton]::OK, [System.Windows.MessageBoxImage]::Error)
+                [void][System.Windows.MessageBox]::Show("Fehler beim Zuruecksetzen des LAPS-Passworts: $($_.Exception.Message)", "Fehler", [System.Windows.MessageBoxButton]::OK, [System.Windows.MessageBoxImage]::Error)
             }
         }
     })
@@ -1565,7 +1449,7 @@ $global:UpdateStatus = {
         }
         if ($null -eq $selectedComputer) {
             & $global:UpdateStatus -IsLapsCheck "Kein Computer ausgewählt." "Warning"
-            [System.Windows.MessageBox]::Show("Bitte wählen Sie einen Computer aus der Liste aus oder geben Sie einen Namen ein.", "Warnung", [System.Windows.MessageBoxButton]::OK, [System.Windows.MessageBoxImage]::Warning)
+            [void][System.Windows.MessageBox]::Show("Bitte wählen Sie einen Computer aus der Liste aus oder geben Sie einen Namen ein.", "Warnung", [System.Windows.MessageBoxButton]::OK, [System.Windows.MessageBoxImage]::Warning)
             return
         }
 
@@ -1582,15 +1466,15 @@ $global:UpdateStatus = {
                 
                 if ($result.Success) {
                     & $global:UpdateStatus -IsLapsCheck "Export erfolgreich: $($result.FilePath)" "OK"
-                    [System.Windows.MessageBox]::Show("Export erfolgreich abgeschlossen.`n`nDatei: $($result.FilePath)", "Export erfolgreich", [System.Windows.MessageBoxButton]::OK, [System.Windows.MessageBoxImage]::Information)
+                    [void][System.Windows.MessageBox]::Show("Export erfolgreich abgeschlossen.`n`nDatei: $($result.FilePath)`nOhne Passwort: $($result.FailCount)", "Export erfolgreich", [System.Windows.MessageBoxButton]::OK, [System.Windows.MessageBoxImage]::Information)
                 } else {
                     & $global:UpdateStatus -IsLapsCheck "Export fehlgeschlagen: $($result.ErrorMessage)" "Error"
-                    [System.Windows.MessageBox]::Show("Export fehlgeschlagen:`n$($result.ErrorMessage)", "Fehler", [System.Windows.MessageBoxButton]::OK, [System.Windows.MessageBoxImage]::Error)
+                    [void][System.Windows.MessageBox]::Show("Export fehlgeschlagen:`n$($result.ErrorMessage)", "Fehler", [System.Windows.MessageBoxButton]::OK, [System.Windows.MessageBoxImage]::Error)
                 }
             }
             catch {
                 & $global:UpdateStatus -IsLapsCheck "Export-Fehler: $($_.Exception.Message)" "Error"
-                [System.Windows.MessageBox]::Show("Fehler beim Export:`n$($_.Exception.Message)", "Fehler", [System.Windows.MessageBoxButton]::OK, [System.Windows.MessageBoxImage]::Error)
+                [void][System.Windows.MessageBox]::Show("Fehler beim Export:`n$($_.Exception.Message)", "Fehler", [System.Windows.MessageBoxButton]::OK, [System.Windows.MessageBoxImage]::Error)
             }
         }
     })
@@ -1599,11 +1483,11 @@ $global:UpdateStatus = {
     $controls.btnExportAll.Add_Click({
         if ($controls.lstAdComputers.Items.Count -eq 0) {
             & $global:UpdateStatus -IsLapsCheck "Keine Computer zum Exportieren vorhanden." "Warning"
-            [System.Windows.MessageBox]::Show("Bitte laden Sie zuerst die AD-Computerliste.", "Warnung", [System.Windows.MessageBoxButton]::OK, [System.Windows.MessageBoxImage]::Warning)
+            [void][System.Windows.MessageBox]::Show("Bitte laden Sie zuerst die AD-Computerliste.", "Warnung", [System.Windows.MessageBoxButton]::OK, [System.Windows.MessageBoxImage]::Warning)
             return
         }
 
-        $confirmResult = [System.Windows.MessageBox]::Show("Möchten Sie wirklich alle $($controls.lstAdComputers.Items.Count) Computer exportieren?`n`nDies kann einige Zeit in Anspruch nehmen.", "Bestätigung", [System.Windows.MessageBoxButton]::YesNo, [System.Windows.MessageBoxImage]::Question)
+        $confirmResult = [System.Windows.MessageBox]::Show("Möchten Sie wirklich alle $($controls.lstAdComputers.Items.Count) Computer exportieren?`n`nDies kann einige Zeit in Anspruch nehmen.", "Bestätigung", [System.Windows.MessageBoxButton]::YesNo, [System.Windows.MessageBoxImage]::Question, [System.Windows.MessageBoxResult]::No)
         
         if ($confirmResult -eq [System.Windows.MessageBoxResult]::Yes) {
             $saveDialog = New-Object System.Windows.Forms.SaveFileDialog
@@ -1622,15 +1506,15 @@ $global:UpdateStatus = {
                     
                     if ($result.Success) {
                         & $global:UpdateStatus -IsLapsCheck "Export erfolgreich: $($result.Count) Computer exportiert" "OK"
-                        [System.Windows.MessageBox]::Show("Export erfolgreich abgeschlossen.`n`nDatei: $($result.FilePath)`nAnzahl: $($result.Count) Computer", "Export erfolgreich", [System.Windows.MessageBoxButton]::OK, [System.Windows.MessageBoxImage]::Information)
+                        [void][System.Windows.MessageBox]::Show("Export erfolgreich abgeschlossen.`n`nDatei: $($result.FilePath)`nAnzahl: $($result.Count) Computer, davon ohne Passwort: $($result.FailCount)", "Export erfolgreich", [System.Windows.MessageBoxButton]::OK, [System.Windows.MessageBoxImage]::Information)
                     } else {
                         & $global:UpdateStatus -IsLapsCheck "Export fehlgeschlagen: $($result.ErrorMessage)" "Error"
-                        [System.Windows.MessageBox]::Show("Export fehlgeschlagen:`n$($result.ErrorMessage)", "Fehler", [System.Windows.MessageBoxButton]::OK, [System.Windows.MessageBoxImage]::Error)
+                        [void][System.Windows.MessageBox]::Show("Export fehlgeschlagen:`n$($result.ErrorMessage)", "Fehler", [System.Windows.MessageBoxButton]::OK, [System.Windows.MessageBoxImage]::Error)
                     }
                 }
                 catch {
                     & $global:UpdateStatus -IsLapsCheck "Export-Fehler: $($_.Exception.Message)" "Error"
-                    [System.Windows.MessageBox]::Show("Fehler beim Export:`n$($_.Exception.Message)", "Fehler", [System.Windows.MessageBoxButton]::OK, [System.Windows.MessageBoxImage]::Error)
+                    [void][System.Windows.MessageBox]::Show("Fehler beim Export:`n$($_.Exception.Message)", "Fehler", [System.Windows.MessageBoxButton]::OK, [System.Windows.MessageBoxImage]::Error)
                 }
                 finally {
                     [System.Windows.Input.Mouse]::OverrideCursor = $null
@@ -1643,11 +1527,11 @@ $global:UpdateStatus = {
     $controls.btnRotateAll.Add_Click({
         if ($controls.lstAdComputers.Items.Count -eq 0) {
             & $global:UpdateStatus -IsLapsCheck "Keine Computer zum Rotieren vorhanden." "Warning"
-            [System.Windows.MessageBox]::Show("Bitte laden Sie zuerst die AD-Computerliste.", "Warnung", [System.Windows.MessageBoxButton]::OK, [System.Windows.MessageBoxImage]::Warning)
+            [void][System.Windows.MessageBox]::Show("Bitte laden Sie zuerst die AD-Computerliste.", "Warnung", [System.Windows.MessageBoxButton]::OK, [System.Windows.MessageBoxImage]::Warning)
             return
         }
 
-        $confirmResult = [System.Windows.MessageBox]::Show("WARNUNG: Diese Aktion wird die LAPS-Passwörter für alle $($controls.lstAdComputers.Items.Count) Computer zurücksetzen!`n`nMöchten Sie wirklich fortfahren?`n`nDies kann einige Zeit in Anspruch nehmen.", "Bestätigung erforderlich", [System.Windows.MessageBoxButton]::YesNo, [System.Windows.MessageBoxImage]::Warning)
+        $confirmResult = [System.Windows.MessageBox]::Show("WARNUNG: Diese Aktion wird die LAPS-Passwörter für alle $($controls.lstAdComputers.Items.Count) Computer zurücksetzen!`n`nMöchten Sie wirklich fortfahren?`n`nDies kann einige Zeit in Anspruch nehmen.", "Bestätigung erforderlich", [System.Windows.MessageBoxButton]::YesNo, [System.Windows.MessageBoxImage]::Warning, [System.Windows.MessageBoxResult]::No)
         
         if ($confirmResult -eq [System.Windows.MessageBoxResult]::Yes) {
             & $global:UpdateStatus -IsLapsCheck "Rotiere Passwörter für $($controls.lstAdComputers.Items.Count) Computer..."
@@ -1673,15 +1557,15 @@ $global:UpdateStatus = {
                         }
                     }
                     
-                    [System.Windows.MessageBox]::Show($resultMessage, "Rotation abgeschlossen", [System.Windows.MessageBoxButton]::OK, [System.Windows.MessageBoxImage]::Information)
+                    [void][System.Windows.MessageBox]::Show($resultMessage, "Rotation abgeschlossen", [System.Windows.MessageBoxButton]::OK, [System.Windows.MessageBoxImage]::Information)
                 } else {
                     & $global:UpdateStatus -IsLapsCheck "Rotation fehlgeschlagen: $($result.ErrorMessage)" "Error"
-                    [System.Windows.MessageBox]::Show("Rotation fehlgeschlagen:`n$($result.ErrorMessage)", "Fehler", [System.Windows.MessageBoxButton]::OK, [System.Windows.MessageBoxImage]::Error)
+                    [void][System.Windows.MessageBox]::Show("Rotation fehlgeschlagen:`n$($result.ErrorMessage)", "Fehler", [System.Windows.MessageBoxButton]::OK, [System.Windows.MessageBoxImage]::Error)
                 }
             }
             catch {
                 & $global:UpdateStatus -IsLapsCheck "Rotations-Fehler: $($_.Exception.Message)" "Error"
-                [System.Windows.MessageBox]::Show("Fehler bei der Rotation:`n$($_.Exception.Message)", "Fehler", [System.Windows.MessageBoxButton]::OK, [System.Windows.MessageBoxImage]::Error)
+                [void][System.Windows.MessageBox]::Show("Fehler bei der Rotation:`n$($_.Exception.Message)", "Fehler", [System.Windows.MessageBoxButton]::OK, [System.Windows.MessageBoxImage]::Error)
             }
             finally {
                 [System.Windows.Input.Mouse]::OverrideCursor = $null
@@ -1749,13 +1633,13 @@ $global:UpdateStatus = {
             if (-not (Get-Command -Name Invoke-LapsPolicyProcessing -ErrorAction SilentlyContinue)) {
                 $msg = "Invoke-LapsPolicyProcessing ist nicht verfügbar. Bitte Windows LAPS PowerShell-Modul prüfen."
                 & $global:UpdateStatus -IsLapsCheck $msg "Warning"
-                [System.Windows.MessageBox]::Show($msg, "Policy-Trigger nicht verfügbar", [System.Windows.MessageBoxButton]::OK, [System.Windows.MessageBoxImage]::Warning)
+                [void][System.Windows.MessageBox]::Show($msg, "Policy-Trigger nicht verfügbar", [System.Windows.MessageBoxButton]::OK, [System.Windows.MessageBoxImage]::Warning)
                 return
             }
 
             Invoke-LapsPolicyProcessing -ErrorAction Stop
             & $global:UpdateStatus -IsLapsCheck "Lokale LAPS-Policy-Verarbeitung wurde gestartet. Ergebnis über Eventlog prüfen (10003/10004/10005)." "OK"
-            [System.Windows.MessageBox]::Show(
+            [void][System.Windows.MessageBox]::Show(
                 "Die lokale LAPS-Policy-Verarbeitung wurde gestartet.`n`nHinweis: Dieser Vorgang wirkt nur auf das lokale System.`nPrüfen Sie den Eventlog-Kanal 'Microsoft-Windows-LAPS/Operational' (z. B. 10003, 10004, 10005).",
                 "Policy-Verarbeitung gestartet",
                 [System.Windows.MessageBoxButton]::OK,
@@ -1764,7 +1648,7 @@ $global:UpdateStatus = {
         }
         catch {
             & $global:UpdateStatus -IsLapsCheck "Fehler beim Starten der lokalen LAPS-Policy-Verarbeitung: $($_.Exception.Message)" "Error"
-            [System.Windows.MessageBox]::Show("Fehler beim Starten der lokalen LAPS-Policy-Verarbeitung:`n$($_.Exception.Message)", "Policy-Trigger Fehler", [System.Windows.MessageBoxButton]::OK, [System.Windows.MessageBoxImage]::Error)
+            [void][System.Windows.MessageBox]::Show("Fehler beim Starten der lokalen LAPS-Policy-Verarbeitung:`n$($_.Exception.Message)", "Policy-Trigger Fehler", [System.Windows.MessageBoxButton]::OK, [System.Windows.MessageBoxImage]::Error)
         }
     })
 
@@ -1776,7 +1660,7 @@ $global:UpdateStatus = {
             if (-not (Get-Command -Name Get-LapsDiagnostics -ErrorAction SilentlyContinue)) {
                 $msg = "Get-LapsDiagnostics ist nicht verfügbar. Bitte Windows LAPS PowerShell-Modul prüfen."
                 & $global:UpdateStatus -IsLapsCheck $msg "Warning"
-                [System.Windows.MessageBox]::Show($msg, "Diagnose nicht verfügbar", [System.Windows.MessageBoxButton]::OK, [System.Windows.MessageBoxImage]::Warning)
+                [void][System.Windows.MessageBox]::Show($msg, "Diagnose nicht verfügbar", [System.Windows.MessageBoxButton]::OK, [System.Windows.MessageBoxImage]::Warning)
                 return
             }
 
@@ -1805,19 +1689,19 @@ $global:UpdateStatus = {
             if ($zipPath -and (Test-Path -Path $zipPath)) {
                 Start-Process -FilePath $zipPath
                 & $global:UpdateStatus -IsLapsCheck "Diagnose abgeschlossen. ZIP geöffnet: $zipPath" "OK"
-                [System.Windows.MessageBox]::Show("Diagnose erfolgreich abgeschlossen.`n`nZIP: $zipPath", "Diagnose abgeschlossen", [System.Windows.MessageBoxButton]::OK, [System.Windows.MessageBoxImage]::Information)
+                [void][System.Windows.MessageBox]::Show("Diagnose erfolgreich abgeschlossen.`n`nZIP: $zipPath", "Diagnose abgeschlossen", [System.Windows.MessageBoxButton]::OK, [System.Windows.MessageBoxImage]::Information)
             }
             else {
                 & $global:UpdateStatus -IsLapsCheck "Diagnose ausgeführt, aber keine ZIP-Datei gefunden. Öffne Diagnosenordner..." "Warning"
                 if (Test-Path -Path $diagFolder) {
                     Start-Process -FilePath $diagFolder
                 }
-                [System.Windows.MessageBox]::Show("Diagnose wurde ausgeführt, aber die ZIP-Datei konnte nicht automatisch ermittelt werden.`n`nOrdner: $diagFolder", "Diagnosehinweis", [System.Windows.MessageBoxButton]::OK, [System.Windows.MessageBoxImage]::Warning)
+                [void][System.Windows.MessageBox]::Show("Diagnose wurde ausgeführt, aber die ZIP-Datei konnte nicht automatisch ermittelt werden.`n`nOrdner: $diagFolder", "Diagnosehinweis", [System.Windows.MessageBoxButton]::OK, [System.Windows.MessageBoxImage]::Warning)
             }
         }
         catch {
             & $global:UpdateStatus -IsLapsCheck "Diagnose-Fehler: $($_.Exception.Message)" "Error"
-            [System.Windows.MessageBox]::Show("Fehler bei der LAPS-Diagnose:`n$($_.Exception.Message)", "Diagnosefehler", [System.Windows.MessageBoxButton]::OK, [System.Windows.MessageBoxImage]::Error)
+            [void][System.Windows.MessageBox]::Show("Fehler bei der LAPS-Diagnose:`n$($_.Exception.Message)", "Diagnosefehler", [System.Windows.MessageBoxButton]::OK, [System.Windows.MessageBoxImage]::Error)
         }
     })
 
@@ -1866,7 +1750,7 @@ try {
     if (-Not $PSVersionTable.PSVersion.ToString().StartsWith("5.1")) {
         $errorMsg = "Windows PowerShell Version 5.1 ist erforderlich!`nAktuelle Version: $($PSVersionTable.PSVersion)"
         Write-Log $errorMsg -Level "ERROR"
-        [System.Windows.MessageBox]::Show($errorMsg, "Fehler - Falsche PowerShell Version", [System.Windows.MessageBoxButton]::OK, [System.Windows.MessageBoxImage]::Error)
+        [void][System.Windows.MessageBox]::Show($errorMsg, "Fehler - Falsche PowerShell Version", [System.Windows.MessageBoxButton]::OK, [System.Windows.MessageBoxImage]::Error)
         exit 501
     }
     
@@ -1880,7 +1764,7 @@ try {
     if (-Not ($newModuleAvailable -or $legacyModuleAvailable -or $adModuleAvailable)) {
         $errorMsg = "Keine Moeglichkeit zum Lesen von LAPS-Passwoertern gefunden!`n`nErforderlich ist mindestens eines von:`n- Windows LAPS (Modul 'LAPS', ab Windows 10/11 bzw. Server 2019 mit Update April 2023)`n- Legacy LAPS Cmdlets (AdmPwd.PS)`n- ActiveDirectory-Modul (RSAT) fuer das direkte Lesen der LAPS-Attribute"
         Write-Log $errorMsg -Level "ERROR"
-        [System.Windows.MessageBox]::Show($errorMsg, "Fehler - Module fehlen", [System.Windows.MessageBoxButton]::OK, [System.Windows.MessageBoxImage]::Error)
+        [void][System.Windows.MessageBox]::Show($errorMsg, "Fehler - Module fehlen", [System.Windows.MessageBoxButton]::OK, [System.Windows.MessageBoxImage]::Error)
         exit 502
     }
     if (-not $adModuleAvailable) {
@@ -1908,7 +1792,7 @@ catch {
     try { 
         # Versuche, die erforderlichen Assemblies zu laden, falls noch nicht geschehen
         Add-Type -AssemblyName PresentationFramework -ErrorAction SilentlyContinue
-        [System.Windows.MessageBox]::Show("$criticalErrorMsg`n`nDetails:`n$($_.ScriptStackTrace)", "Kritischer Fehler", [System.Windows.MessageBoxButton]::OK, [System.Windows.MessageBoxImage]::Error)
+        [void][System.Windows.MessageBox]::Show("$criticalErrorMsg`n`nDetails:`n$($_.ScriptStackTrace)", "Kritischer Fehler", [System.Windows.MessageBoxButton]::OK, [System.Windows.MessageBoxImage]::Error)
     } 
     catch {
         # Fallback auf einfache Konsolenausgabe, wenn MessageBox nicht verfuegbar ist
