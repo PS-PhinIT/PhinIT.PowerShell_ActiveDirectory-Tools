@@ -105,41 +105,6 @@ catch {
 #endregion
 
 
-#region [2.0 | Debug und Logging]
-function Write-DebugMessage {
-    param (
-        [Parameter(Mandatory=$true)][string]$Message,
-        [Parameter(Mandatory=$false)][ValidateSet("Info", "Warning", "Error", "Success")][string]$Level = "Info",
-        [Parameter(Mandatory=$false)][switch]$NoNewLine
-    )
-    
-    # Wenn Debug-Modus nicht aktiviert ist, nichts tun
-    if (-not $script:DebugMode) { return }
-    
-    # Zeitstempel für die Ausgabe
-    $timestamp = Get-Date -Format "yyyy-MM-dd HH:mm:ss"
-    
-    # Farben je nach Meldungstyp
-    $foregroundColor = switch ($Level) {
-        "Error"   { "Red" }
-        "Warning" { "Yellow" }
-        "Success" { "Green" }
-        "Info"    { "Cyan" }
-        default   { "White" }
-    }
-    
-    # Ausgabe formatieren
-    $formattedMessage = "[$timestamp] [$Level] $Message"
-    
-    # Ausgabe in Konsole
-    if ($NoNewLine) {
-        Write-Host $formattedMessage -ForegroundColor $foregroundColor -NoNewline
-    } else {
-        Write-Host $formattedMessage -ForegroundColor $foregroundColor
-    }
-}
-#endregion
-
 #region [2.1 | Logging]
 function Write-Log {
     param (
@@ -212,54 +177,6 @@ function Invoke-LogRotation {
         # Fehler beim Log-Rotation - nur in Konsole ausgeben, nicht ins Log schreiben (Vermeidung von Rekursion)
         Write-Host "Fehler bei Log-Rotation: $($_.Exception.Message)" -ForegroundColor Red
     }
-}
-#endregion
-
-#region [2.2 | Fehlerbehandlung]
-function Get-FormattedError {
-    param (
-        [Parameter(Mandatory=$true)][System.Management.Automation.ErrorRecord]$ErrorRecord,
-        [Parameter(Mandatory=$false)][string]$DefaultText = "Ein unbekannter Fehler ist aufgetreten."
-    )
-    
-    if ($null -eq $ErrorRecord) { return $DefaultText }
-    
-    try {
-        $errorMessage = $ErrorRecord.Exception.Message
-        $errorPosition = $ErrorRecord.InvocationInfo.PositionMessage
-        $errorType = $ErrorRecord.Exception.GetType().Name
-        
-        return "[$errorType] $errorMessage`n$errorPosition"
-    }
-    catch {
-        return $DefaultText
-    }
-}
-
-function Show-ErrorMessage {
-    param (
-        [Parameter(Mandatory=$true)][string]$Message,
-        [Parameter(Mandatory=$false)][string]$Title = "Fehler",
-        [Parameter(Mandatory=$false)][System.Management.Automation.ErrorRecord]$ErrorRecord
-    )
-    
-    $detailedMessage = $Message
-    
-    if ($ErrorRecord) {
-        $errorDetails = Get-FormattedError -ErrorRecord $ErrorRecord
-        $detailedMessage += "`n`nDetails: $errorDetails"
-    }
-    
-    # Fehler loggen
-    Write-Log -Message $detailedMessage -Level "Error"
-    
-    # MessageBox anzeigen
-    [void][System.Windows.MessageBox]::Show(
-        $detailedMessage,
-        $Title,
-        [System.Windows.MessageBoxButton]::OK,
-        [System.Windows.MessageBoxImage]::Error
-    )
 }
 #endregion
 
@@ -380,22 +297,6 @@ function Update-GuiText {
     }
 }
 
-function Show-MessageBox {
-    param (
-        [Parameter(Mandatory=$true)][string]$Message,
-        [Parameter(Mandatory=$false)][string]$Title = "Information",
-        [Parameter(Mandatory=$false)][System.Windows.MessageBoxButton]$Button = [System.Windows.MessageBoxButton]::OK,
-        [Parameter(Mandatory=$false)][System.Windows.MessageBoxImage]$Icon = [System.Windows.MessageBoxImage]::Information
-    )
-    
-    try {
-        return [System.Windows.MessageBox]::Show($Message, $Title, $Button, $Icon)
-    }
-    catch {
-        Write-Log -Message "Fehler beim Anzeigen der MessageBox: $($_.Exception.Message)" -Level "Error"
-        return [System.Windows.MessageBoxResult]::None
-    }
-}
 #endregion
 
 #region [2.4 | Registry-Funktionen]
@@ -421,29 +322,6 @@ function Get-RegistryValue {
     }
 }
 
-function Set-RegistryValue {
-    param (
-        [Parameter(Mandatory=$true)][string]$Path,
-        [Parameter(Mandatory=$true)][string]$Name,
-        [Parameter(Mandatory=$true)]$Value,
-        [Parameter(Mandatory=$false)][string]$Type = "String"
-    )
-    
-    try {
-        # Sicherstellen, dass der Registry-Pfad existiert
-        if (-not (Test-Path -Path $Path)) {
-            New-Item -Path $Path -Force | Out-Null
-        }
-        
-        # Wert setzen
-        New-ItemProperty -Path $Path -Name $Name -Value $Value -PropertyType $Type -Force | Out-Null
-        return $true
-    }
-    catch {
-        Write-Log -Message "Fehler beim Setzen des Registry-Werts '$Name': $($_.Exception.Message)" -Level "Error"
-        return $false
-    }
-}
 #endregion
 
 #region [2.6 | LAPS Helper Functions]

@@ -17,6 +17,9 @@ Die Versionsnummer wird ausschließlich im Skript (`ScriptVersion`), in `README.
 - Reset, Rotate All und Export All: Vorausgewählt ist jetzt „Nein“.
 - Entschlüsselte Passwörter werden auch im Fehlerfall aus dem nicht verwalteten Speicher gelöscht.
 
+### Entfernt
+- Fünf nicht verwendete Hilfsfunktionen.
+
 ### Install
 - `Install/LAPS_INSTALL.ps1`: neue Schaltfläche **5. Passwortabrufe überwachen (Auditing)** (`Set-LapsADAuditing`).
 
