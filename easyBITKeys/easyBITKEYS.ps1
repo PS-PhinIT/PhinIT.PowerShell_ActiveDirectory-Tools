@@ -24,8 +24,8 @@
 # Diese Konfigurationswerte sollten am Anfang des Skripts stehen.
 
 # Allgemeine Skriptinformationen
-$ScriptVersion   = "0.7.0"
-$LastUpdate      = "2026-10-14" # Datum der letzten Aktualisierung
+$ScriptVersion   = "0.7.1"
+$LastUpdate      = "2026-12-30" # Datum der letzten Aktualisierung
 $Author          = "ANDREAS HEPP | www.phinit.de"
 $APPName         = "easyBITKEYS"
 $APPDescription  = "easyBITKEYS displays BitLocker keys from Active Directory in a color-coded manner."
@@ -1253,6 +1253,7 @@ if ($null -ne $btnExport) {
             $dialog.DefaultExt = ".csv"
             $dialog.Filter = "CSV files (*.csv)|*.csv"
             $dialog.Title = "Save BitLocker keys as CSV"
+            $dialog.FileName = "BitLocker_Keys_$(Get-Date -Format 'yyyyMMdd_HHmmss').csv"
             
             $result = $dialog.ShowDialog()
             
