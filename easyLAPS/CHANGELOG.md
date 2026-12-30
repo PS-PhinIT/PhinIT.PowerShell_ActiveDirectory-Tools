@@ -3,6 +3,15 @@
 Alle nennenswerten Änderungen an `easyLAPS` werden in dieser Datei dokumentiert.
 Die Versionsnummer wird ausschließlich im Skript (`ScriptVersion`), in `README.md` und in dieser Datei gepflegt – nicht im Dateinamen.
 
+## [0.5.2] - 2026-12-30
+
+### Behoben
+- Reset und Rotate All meldeten bei Geräten, die nur Legacy LAPS nutzen, Erfolg, ohne dass das Passwort rotiert wurde. Diese Geräte werden jetzt erkannt und über das Legacy-Attribut zurückgesetzt (benötigt das ActiveDirectory-Modul).
+- Rotate All: Die Abschlussmeldung zeigt höchstens 15 fehlgeschlagene Computer, damit das Fenster nicht höher als der Bildschirm wird. Alle Fehler stehen im Protokoll.
+
+### Sicherheit
+- Nach dem CSV-Export weist die Meldung darauf hin, dass die Datei Passwörter im Klartext enthält.
+
 ## [0.5.1] - 2026-12-30
 
 ### Hinzugefügt
