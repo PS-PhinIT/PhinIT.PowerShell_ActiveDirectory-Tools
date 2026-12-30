@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026-12-30 – Vollständige LAPS-Einrichtung
+
+### Hinzugefügt
+- easyLAPS 0.6.0: Einrichtung von Windows LAPS inklusive OU, Gruppe, Gruppenrichtlinie und Vorlagen; Übersicht aller Computer; Passwortverlauf.
+
+### Behoben
+- easyBITKEYS 0.7.3: Suche und Filter wirken zusammen und bleiben nach dem Aktualisieren erhalten.
+
 ## 2026-12-30 – Audit, zweiter Teil
 
 ### Behoben

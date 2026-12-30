@@ -3,6 +3,12 @@
 Alle relevanten Änderungen an `easyBITKEYS` werden hier dokumentiert.
 Die Versionsnummer wird ausschließlich im Skript (`$ScriptVersion`), in `README.md` und in dieser Datei gepflegt – nicht im Dateinamen.
 
+## [0.7.3] - 2026-12-30
+
+### Fixed
+- Suche und Altersfilter hoben sich gegenseitig auf. Sie wirken jetzt zusammen.
+- Nach „Refresh List“ oder „Remove Key“ zeigte die Liste alle Einträge, obwohl Suche und Filter noch gesetzt waren.
+
 ## [0.7.2] - 2026-12-30
 
 ### Fixed

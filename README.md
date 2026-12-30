@@ -6,8 +6,8 @@ Sammlung von PowerShell-GUI-Tools (WPF) für die Active-Directory-Administration
 
 | Tool | Version | Zweck | Dokumentation |
 |---|---|---|---|
-| **easyBITKEYS** | 0.7.2 | BitLocker-Wiederherstellungsschlüssel inkl. Key ID aus AD anzeigen, suchen, filtern, exportieren, entfernen; Computer ohne Schlüssel erkennen | [README](easyBITKeys/README.md) · [CHANGELOG](easyBITKeys/CHANGELOG.md) |
-| **easyLAPS** | 0.5.2 | LAPS-Passwörter (Windows LAPS / Legacy / direkt aus AD-Attributen) anzeigen, zurücksetzen, exportieren; lokaler LAPS-Status und Diagnose; Einrichtungs-GUI unter `Install/` | [README](easyLAPS/README.md) · [CHANGELOG](easyLAPS/CHANGELOG.md) |
+| **easyBITKEYS** | 0.7.3 | BitLocker-Wiederherstellungsschlüssel inkl. Key ID aus AD anzeigen, suchen, filtern, exportieren, entfernen; Computer ohne Schlüssel erkennen | [README](easyBITKeys/README.md) · [CHANGELOG](easyBITKeys/CHANGELOG.md) |
+| **easyLAPS** | 0.6.0 | LAPS-Passwörter (Windows LAPS / Legacy / direkt aus AD-Attributen) anzeigen, zurücksetzen, exportieren; lokaler LAPS-Status und Diagnose; LAPS-Übersicht aller Computer; vollständige Einrichtung von Windows LAPS unter `Install/` | [README](easyLAPS/README.md) · [CHANGELOG](easyLAPS/CHANGELOG.md) |
 
 ## Ordnerstruktur
 
@@ -26,7 +26,7 @@ Sammlung von PowerShell-GUI-Tools (WPF) für die Active-Directory-Administration
     ├── README.md
     ├── CHANGELOG.md
     ├── LICENSE
-    └── Install/         # Optionale LAPS-Einrichtung (Schema, Rechte, Legacy-MSI)
+    └── Install/         # Optionale LAPS-Einrichtung (Schema, Gruppe, Rechte, GPO, Legacy-MSI)
         └── README.md
 ```
 
@@ -37,7 +37,7 @@ Vorgeschlagene Dateinamen der CSV-Exporte (`<Zeitstempel>` = `yyyyMMdd_HHmmss`):
 | Tool | Dateiname |
 |---|---|
 | easyBITKEYS | `BitLocker_Keys_<Zeitstempel>.csv` |
-| easyLAPS | `LAPS_Export_<Computer>_<Zeitstempel>.csv`, für alle Computer `LAPS_Export_ALL_<Zeitstempel>.csv` |
+| easyLAPS | `LAPS_Export_<Computer>_<Zeitstempel>.csv`, für alle Computer `LAPS_Export_ALL_<Zeitstempel>.csv`, Übersicht `LAPS_Uebersicht_<Zeitstempel>.csv` |
 
 ## Konventionen
 

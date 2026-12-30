@@ -3,6 +3,24 @@
 Alle nennenswerten Änderungen an `easyLAPS` werden in dieser Datei dokumentiert.
 Die Versionsnummer wird ausschließlich im Skript (`ScriptVersion`), in `README.md` und in dieser Datei gepflegt – nicht im Dateinamen.
 
+## [0.6.0] - 2026-12-30
+
+### Hinzugefügt
+- **LAPS Overview:** Status und Ablaufzeit aller Computer mit Filter und CSV-Export, ohne Passwörter zu lesen.
+- **History:** aktuelles und frühere Passwörter eines Computers.
+- **LAPS Setup:** startet die Einrichtung direkt aus easyLAPS.
+
+### Install
+- `Install/LAPS_INSTALL.ps1` richtet Windows LAPS jetzt vollständig ein. **Status prüfen** zeigt, was fehlt; **Fehlendes anlegen** erstellt OU, Schema, Gruppe, Rechte, Gruppenrichtlinie, Verknüpfung und die Vorlagen im zentralen Speicher. Bisher fehlten OU, Gruppe, Gruppenrichtlinie und Vorlagen.
+- Die Gruppe wird in der Richtlinie zum Entschlüsseln eingetragen. Bisher konnte sie verschlüsselte Passwörter trotz Leserechten nicht lesen.
+- Gruppennamen ohne Domäne führten bei der Rechtevergabe zu einem Fehler.
+- Schemaprüfung erkennt auch Attribute, die der Klasse `computer` nicht zugeordnet sind.
+- Alle Schritte verwenden denselben Domänencontroller, damit neu angelegte Objekte sofort gefunden werden.
+- Fehlende RSAT-Module lassen sich nach Rückfrage installieren.
+
+### Entfernt
+- Eine nicht verwendete Hilfsfunktion.
+
 ## [0.5.2] - 2026-12-30
 
 ### Behoben

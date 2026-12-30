@@ -24,7 +24,7 @@
 # Diese Konfigurationswerte sollten am Anfang des Skripts stehen.
 
 # Allgemeine Skriptinformationen
-$ScriptVersion   = "0.7.2"
+$ScriptVersion   = "0.7.3"
 $LastUpdate      = "2026-12-30" # Datum der letzten Aktualisierung
 $Author          = "ANDREAS HEPP | www.phinit.de"
 $APPName         = "easyBITKEYS"
@@ -1149,8 +1149,9 @@ function Update-BitLockerKeyTable {
         }
 
         # Runs on the UI thread (called from the main script / event handlers)
-        $dataGrid.ItemsSource = $observableCollection
         $global:originalData = $observableCollection
+        # Keep the active search and filter after a refresh or delete
+        Update-DataView -Silent
         Update-RowStyling -DataGrid $dataGrid
         Update-StatusInfo
         Write-DebugMessage -Message "DataGrid updated with $($observableCollection.Count) rows"
@@ -1435,174 +1436,61 @@ $btnApplyFilter = $window.FindName("btnApplyFilter")
 # Store original data for search
 $global:originalData = $null
 
-# Event handler for search
-if ($null -ne $btnSearch) {
-    $btnSearch.Add_Click({
-        try {
-            Write-DebugMessage -Message "Search button clicked"
-            # Ensure original data is saved
-            if ($null -eq $global:originalData) {
-                $global:originalData = $dataGrid.ItemsSource
+# Returns the entries matching the search text AND the selected age filter
+function Get-FilteredEntry {
+    $searchText = $txtSearch.Text.Trim().Trim('{', '}')
+    $searchPattern = "*$([System.Management.Automation.WildcardPattern]::Escape($searchText))*"
+    $searchField = [string]$cmbSearchField.SelectedItem.Content
+    $filterIndex = $cmbFilter.SelectedIndex
+    $now = Get-Date
+
+    foreach ($item in $global:originalData) {
+        if ($searchText) {
+            $values = switch ($searchField) {
+                "ComputerName" { $item.ComputerName }
+                "Key ID"       { $item.KeyId }
+                "BitLockerKey" { $item.BitLockerKey }
+                default        { $item.ComputerName, $item.KeyId, $item.BitLockerKey, $item.Datum }
             }
-            
-            $searchText = $txtSearch.Text.Trim().Trim('{', '}')
-            if ([string]::IsNullOrEmpty($searchText)) {
-                [void][System.Windows.MessageBox]::Show("Please enter a search term.", "Search", [System.Windows.MessageBoxButton]::OK, [System.Windows.MessageBoxImage]::Information)
-                return
-            }
-            
-            $searchField = ($cmbSearchField.SelectedItem).Content.ToString()
-            $searchPattern = "*$([System.Management.Automation.WildcardPattern]::Escape($searchText))*"
-            Write-DebugMessage -Message "Searching in field '$searchField'"
-            
-            # Create new filtered collection
-            $filteredData = New-Object System.Collections.ObjectModel.ObservableCollection[Object]
-            
-            foreach ($item in $global:originalData) {
-                $match = $false
-                
-                switch ($searchField) {
-                    "ComputerName" {
-                        if ($item.ComputerName -like $searchPattern) { $match = $true }
-                    }
-                    "Key ID" {
-                        if ($item.KeyId -like $searchPattern) { $match = $true }
-                    }
-                    "BitLockerKey" {
-                        if ($item.BitLockerKey -like $searchPattern) { $match = $true }
-                    }
-                    "All Fields" {
-                        if (
-                            ($item.ComputerName -like $searchPattern) -or
-                            ($item.KeyId -like $searchPattern) -or
-                            ($item.BitLockerKey -like $searchPattern) -or
-                            ($item.Datum -like $searchPattern)
-                        ) { $match = $true }
-                    }
-                }
-                
-                if ($match) {
-                    $filteredData.Add($item)
-                }
-            }
-            
-            $dataGrid.ItemsSource = $filteredData
-            
-            Write-Log -Message "Search performed: $($filteredData.Count) matches in field '$searchField'" -Level INFO
-            
-            if ($filteredData.Count -eq 0) {
-                [void][System.Windows.MessageBox]::Show("No entries found.", "Search", [System.Windows.MessageBoxButton]::OK, [System.Windows.MessageBoxImage]::Information)
-            }
+            if (@($values | Where-Object { $_ -like $searchPattern }).Count -eq 0) { continue }
         }
-        catch {
-            Write-Log -Message "Error during search: $_" -Level ERROR
-            [void][System.Windows.MessageBox]::Show("Error during search: $_", "Error", [System.Windows.MessageBoxButton]::OK, [System.Windows.MessageBoxImage]::Error)
+        # Same age calculation as the row colors. Order of the filter entries: see cmbFilter in the XAML.
+        $ageInMonths = if ($item.HasKey) { ($now - $item.DatumSort).Days / 30 } else { -1 }
+        $match = switch ($filterIndex) {
+            1 { $item.HasKey -and $ageInMonths -lt 7 }
+            2 { $item.HasKey -and $ageInMonths -ge 7 -and $ageInMonths -lt 12 }
+            3 { $item.HasKey -and $ageInMonths -ge 12 }
+            4 { -not $item.HasKey }
+            default { $true }
         }
-    })
-} else {
-    Write-Log -Message "GUI Element 'btnSearch' (Search Button) not found in XAML. Search functionality will be unavailable." -Level WARN
+        if ($match) { $item }
+    }
 }
 
-# Event handler for clearing search
-if ($null -ne $btnClearSearch) {
-    $btnClearSearch.Add_Click({
-        try {
-            Write-DebugMessage -Message "Clear search button clicked"
-            $txtSearch.Text = ""
-            
-            if ($null -ne $global:originalData) {
-                $dataGrid.ItemsSource = $global:originalData
-                Write-Log -Message "Search reset" -Level INFO
-            }
-            else {
-                # If no original data stored, reload
-                Update-BitLockerKeyTable
-            }
+# Shows the filtered entries in the table. -Silent suppresses the "nothing found" message (used after a refresh).
+function Update-DataView {
+    param([switch]$Silent)
+    try {
+        $view = New-Object System.Collections.ObjectModel.ObservableCollection[Object]
+        foreach ($item in @(Get-FilteredEntry)) { $view.Add($item) }
+        $dataGrid.ItemsSource = $view
+        Write-Log -Message "View updated: $($view.Count) of $(@($global:originalData).Count) entries" -Level INFO
+        if ($view.Count -eq 0 -and -not $Silent) {
+            [void][System.Windows.MessageBox]::Show("No entries match the search and filter.", "Search", [System.Windows.MessageBoxButton]::OK, [System.Windows.MessageBoxImage]::Information)
         }
-        catch {
-            Write-Log -Message "Error resetting search: $_" -Level ERROR
-        }
-    })
-} else {
-    Write-Log -Message "GUI Element 'btnClearSearch' (Clear Search Button) not found in XAML. Clear search functionality will be unavailable." -Level WARN
+    }
+    catch {
+        Write-Log -Message "Error applying search/filter: $_" -Level ERROR
+        [void][System.Windows.MessageBox]::Show("Error during search: $_", "Error", [System.Windows.MessageBoxButton]::OK, [System.Windows.MessageBoxImage]::Error)
+    }
 }
 
-# Event handler for applying filter
-if ($null -ne $btnApplyFilter) {
-    $btnApplyFilter.Add_Click({
-        try {
-            Write-DebugMessage -Message "Apply filter button clicked"
-            # Ensure original data is saved
-            if ($null -eq $global:originalData) {
-                $global:originalData = $dataGrid.ItemsSource
-            }
-            
-            $filterOption = ($cmbFilter.SelectedItem).Content.ToString()
-            Write-DebugMessage -Message "Applying filter: $filterOption"
-            
-            # If "Show all" is selected, show original data
-            if ($filterOption -eq "Show all") {
-                $dataGrid.ItemsSource = $global:originalData
-                Write-Log -Message "Filter reset: Showing all entries" -Level INFO
-                return
-            }
-            
-            # Create filtered collection
-            $filteredData = New-Object System.Collections.ObjectModel.ObservableCollection[Object]
-            
-            foreach ($item in $global:originalData) {
-                try {
-                    # Use the stored DateTime value (no string parsing required)
-                    $datum = if ($item.DatumSort -is [DateTime]) { $item.DatumSort } else { [DateTime]::MinValue }
-                    
-                    $ageInMonths = (New-TimeSpan -Start $datum -End (Get-Date)).Days / 30
-                    
-                    $match = $false
-                    
-                    switch ($filterOption) {
-                        "No key available" {
-                            if (-not $item.HasKey) { $match = $true }
-                        }
-                        { -not $item.HasKey } {
-                            # Entries without a key only match the "No key available" filter
-                            break
-                        }
-                        "Current (< 7 months)" {
-                            if ($ageInMonths -lt 7) { $match = $true }
-                        }
-                        "Older (7-12 months)" {
-                            if ($ageInMonths -ge 7 -and $ageInMonths -lt 12) { $match = $true }
-                        }
-                        "Critical (>= 12 months)" {
-                            if ($ageInMonths -ge 12) { $match = $true }
-                        }
-                    }
-                    
-                    if ($match) {
-                        $filteredData.Add($item)
-                    }
-                }
-                catch {
-                    Write-Log -Message "Error filtering an entry: $_" -Level WARN
-                }
-            }
-            
-            $dataGrid.ItemsSource = $filteredData
-            
-            Write-Log -Message "Filter applied: $($filteredData.Count) entries for option '$filterOption'" -Level INFO
-            
-            if ($filteredData.Count -eq 0) {
-                [void][System.Windows.MessageBox]::Show("No entries found for the selected filter.", "Filter", [System.Windows.MessageBoxButton]::OK, [System.Windows.MessageBoxImage]::Information)
-            }
-        }
-        catch {
-            Write-Log -Message "Error applying filter: $_" -Level ERROR
-            [void][System.Windows.MessageBox]::Show("Error filtering: $_", "Error", [System.Windows.MessageBoxButton]::OK, [System.Windows.MessageBoxImage]::Error)
-        }
-    })
-} else {
-    Write-Log -Message "GUI Element 'btnApplyFilter' (Apply Filter Button) not found in XAML. Filter functionality will be unavailable." -Level WARN
-}
+$btnSearch.Add_Click({ Update-DataView })
+$btnApplyFilter.Add_Click({ Update-DataView })
+$btnClearSearch.Add_Click({
+    $txtSearch.Text = ""
+    Update-DataView -Silent
+})
 #endregion
 
 #region DataGrid Interactions
