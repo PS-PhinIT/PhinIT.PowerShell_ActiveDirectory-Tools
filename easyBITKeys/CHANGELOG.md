@@ -3,6 +3,16 @@
 Alle relevanten Änderungen an `easyBITKEYS` werden hier dokumentiert.
 Die Versionsnummer wird ausschließlich im Skript (`$ScriptVersion`), in `README.md` und in dieser Datei gepflegt – nicht im Dateinamen.
 
+## [0.7.2] - 2026-12-30
+
+### Fixed
+- Nach einem Fehler bei der AD-Abfrage konnte das Ergebnis des Meldungsfensters als leere Zeile in der Liste erscheinen.
+- Lässt sich das ActiveDirectory-Modul nicht laden, nennt der Client Mode jetzt die Ursache.
+- In einer mit PS2EXE erstellten EXE erschienen nach Meldungen zusätzliche Fenster („OK“).
+
+### Security
+- „Remove Key“: Vorausgewählt ist jetzt „Nein“, damit Enter keinen Schlüssel löscht.
+
 ## [0.7.1] - 2026-12-30
 
 ### Changed

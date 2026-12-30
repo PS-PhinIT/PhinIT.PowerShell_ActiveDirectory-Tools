@@ -3,6 +3,23 @@
 Alle nennenswerten Änderungen an `easyLAPS` werden in dieser Datei dokumentiert.
 Die Versionsnummer wird ausschließlich im Skript (`ScriptVersion`), in `README.md` und in dieser Datei gepflegt – nicht im Dateinamen.
 
+## [0.5.1] - 2026-12-30
+
+### Hinzugefügt
+- CSV-Export: Spalte **Status** und Anzahl der Computer ohne Passwort in der Abschlussmeldung.
+
+### Behoben
+- CSV-Export schrieb bei Fehlern „ERROR“ als Benutzer und die Fehlermeldung in die Spalte „Password“.
+- Schreibfehler beim CSV-Export wurden nicht immer gemeldet.
+- In einer mit PS2EXE erstellten EXE erschienen nach Meldungen zusätzliche Fenster („OK“).
+
+### Sicherheit
+- Reset, Rotate All und Export All: Vorausgewählt ist jetzt „Nein“.
+- Entschlüsselte Passwörter werden auch im Fehlerfall aus dem nicht verwalteten Speicher gelöscht.
+
+### Install
+- `Install/LAPS_INSTALL.ps1`: neue Schaltfläche **5. Passwortabrufe überwachen (Auditing)** (`Set-LapsADAuditing`).
+
 ## [0.5.0] - 2026-10-14
 
 ### Hinzugefügt

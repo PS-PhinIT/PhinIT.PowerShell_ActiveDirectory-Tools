@@ -1,6 +1,6 @@
 # easyBITKEYS
 
-**Version:** 0.7.1  
+**Version:** 0.7.2  
 **Datei:** `easyBITKEYS.ps1`  
 **Autor:** Andreas Hepp  
 **Letztes Update:** 30.12.2026

@@ -1,5 +1,14 @@
 # Changelog
 
+## 2026-12-30 – Audit
+
+### Hinzugefügt
+- `easyLAPS/Install/LAPS_INSTALL.ps1`: Überwachung der Passwortabrufe aktivieren.
+- easyLAPS 0.5.1: Spalte „Status“ im CSV-Export.
+
+### Sicherheit / Behoben
+- easyBITKEYS 0.7.2 und easyLAPS 0.5.1: Löschen, Zurücksetzen, Rotieren und „Export All“ mit „Nein“ als Vorauswahl; Fehler bei Meldungsfenstern, Client Mode und CSV-Export behoben (Details in den Tool-Changelogs).
+
 ## 2026-12-30 – Export-Dateiname
 
 ### Geändert

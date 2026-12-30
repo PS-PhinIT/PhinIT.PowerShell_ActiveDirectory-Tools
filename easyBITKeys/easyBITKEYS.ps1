@@ -24,7 +24,7 @@
 # Diese Konfigurationswerte sollten am Anfang des Skripts stehen.
 
 # Allgemeine Skriptinformationen
-$ScriptVersion   = "0.7.1"
+$ScriptVersion   = "0.7.2"
 $LastUpdate      = "2026-12-30" # Datum der letzten Aktualisierung
 $Author          = "ANDREAS HEPP | www.phinit.de"
 $APPName         = "easyBITKEYS"
@@ -917,7 +917,7 @@ try {
 }
 catch {
     Write-Log -Message "Error customizing the GUI: $_" -Level ERROR
-    [System.Windows.MessageBox]::Show("An unexpected error occurred. Please contact support.", "Error", [System.Windows.MessageBoxButton]::OK, [System.Windows.MessageBoxImage]::Error)
+    [void][System.Windows.MessageBox]::Show("An unexpected error occurred. Please contact support.", "Error", [System.Windows.MessageBoxButton]::OK, [System.Windows.MessageBoxImage]::Error)
 }
 #endregion
 
@@ -928,7 +928,7 @@ catch {
 #region ActiveDirectory Integration
 # Run self-diagnostic BEFORE importing the AD module (decides between AD mode and client mode)
 if (-not (Test-Requirements)) {
-    [System.Windows.MessageBox]::Show("The requirements for execution are not met. See log file for details.", "Self-Diagnostic Error", [System.Windows.MessageBoxButton]::OK, [System.Windows.MessageBoxImage]::Error)
+    [void][System.Windows.MessageBox]::Show("The requirements for execution are not met. See log file for details.", "Self-Diagnostic Error", [System.Windows.MessageBoxButton]::OK, [System.Windows.MessageBoxImage]::Error)
     exit
 }
 
@@ -940,6 +940,7 @@ if (-not $script:ClientMode) {
     }
     catch {
         Write-Log -Message "Error loading ActiveDirectory module: $_. Switching to client mode with sample data." -Level WARN
+        $script:ClientModeReason = "The ActiveDirectory module could not be loaded: $($_.Exception.Message)"
         $script:ClientMode = $true
     }
 }
@@ -1081,7 +1082,7 @@ function Get-BitLockerKeys {
     catch {
         $script:LastLoadFailed = $true
         Write-Log -Message "Error in AD query: $_" -Level ERROR
-        [System.Windows.MessageBox]::Show("Error in AD query: $_", "Error", [System.Windows.MessageBoxButton]::OK, [System.Windows.MessageBoxImage]::Error)
+        [void][System.Windows.MessageBox]::Show("Error in AD query: $_", "Error", [System.Windows.MessageBoxButton]::OK, [System.Windows.MessageBoxImage]::Error)
         return ,(New-Object System.Collections.ObjectModel.ObservableCollection[Object])
     }
 }
@@ -1265,12 +1266,12 @@ if ($null -ne $btnExport) {
                 
                 $csvData | Export-Csv -Path $filePath -NoTypeInformation -Encoding UTF8
                 Write-Log -Message "CSV export to $filePath completed ($($csvData.Count) records)" -Level INFO
-                [System.Windows.MessageBox]::Show("Export completed ($($csvData.Count) entries).`n`nNote: The file contains BitLocker recovery keys in plain text. Store it in a protected location only.", "Export", [System.Windows.MessageBoxButton]::OK, [System.Windows.MessageBoxImage]::Information)
+                [void][System.Windows.MessageBox]::Show("Export completed ($($csvData.Count) entries).`n`nNote: The file contains BitLocker recovery keys in plain text. Store it in a protected location only.", "Export", [System.Windows.MessageBoxButton]::OK, [System.Windows.MessageBoxImage]::Information)
             }
         }
         catch {
             Write-Log -Message "Error during CSV export: $_" -Level ERROR
-            [System.Windows.MessageBox]::Show("Error during export: $_", "Error", [System.Windows.MessageBoxButton]::OK, [System.Windows.MessageBoxImage]::Error)
+            [void][System.Windows.MessageBox]::Show("Error during export: $_", "Error", [System.Windows.MessageBoxButton]::OK, [System.Windows.MessageBoxImage]::Error)
         }
     })
 } else {
@@ -1283,24 +1284,24 @@ if ($null -ne $btnDelete) {
             Write-DebugMessage -Message "Delete button clicked"
 
             if ($script:ClientMode) {
-                [System.Windows.MessageBox]::Show("Delete is disabled in client mode.", "Information", [System.Windows.MessageBoxButton]::OK, [System.Windows.MessageBoxImage]::Information)
+                [void][System.Windows.MessageBox]::Show("Delete is disabled in client mode.", "Information", [System.Windows.MessageBoxButton]::OK, [System.Windows.MessageBoxImage]::Information)
                 return
             }
 
             $selectedItem = $dataGrid.SelectedItem
             
             if ($null -eq $selectedItem) {
-                [System.Windows.MessageBox]::Show("Please select an entry from the list!", "Note", [System.Windows.MessageBoxButton]::OK, [System.Windows.MessageBoxImage]::Information)
+                [void][System.Windows.MessageBox]::Show("Please select an entry from the list!", "Note", [System.Windows.MessageBoxButton]::OK, [System.Windows.MessageBoxImage]::Information)
                 return
             }
             
             $dn = $selectedItem.DistinguishedName
             if ([string]::IsNullOrWhiteSpace($dn)) {
-                [System.Windows.MessageBox]::Show("The selected computer has no BitLocker recovery object in Active Directory - nothing to remove.", "Note", [System.Windows.MessageBoxButton]::OK, [System.Windows.MessageBoxImage]::Information)
+                [void][System.Windows.MessageBox]::Show("The selected computer has no BitLocker recovery object in Active Directory - nothing to remove.", "Note", [System.Windows.MessageBoxButton]::OK, [System.Windows.MessageBoxImage]::Information)
                 return
             }
 
-            $confirm = [System.Windows.MessageBox]::Show("Really remove this BitLocker recovery key from Active Directory?`n`nComputer: $($selectedItem.ComputerName)`nKey ID: $($selectedItem.KeyId)`nDate: $($selectedItem.Datum)`n`nThis cannot be undone (unless the AD Recycle Bin is enabled).", "Remove", [System.Windows.MessageBoxButton]::YesNo, [System.Windows.MessageBoxImage]::Warning)
+            $confirm = [System.Windows.MessageBox]::Show("Really remove this BitLocker recovery key from Active Directory?`n`nComputer: $($selectedItem.ComputerName)`nKey ID: $($selectedItem.KeyId)`nDate: $($selectedItem.Datum)`n`nThis cannot be undone (unless the AD Recycle Bin is enabled).", "Remove", [System.Windows.MessageBoxButton]::YesNo, [System.Windows.MessageBoxImage]::Warning, [System.Windows.MessageBoxResult]::No)
             
             if ($confirm -eq [System.Windows.MessageBoxResult]::Yes) {
 
@@ -1314,11 +1315,11 @@ if ($null -ne $btnDelete) {
                     # Update table
                     Update-BitLockerKeyTable
                     
-                    [System.Windows.MessageBox]::Show("Entry has been removed.", "Success", [System.Windows.MessageBoxButton]::OK, [System.Windows.MessageBoxImage]::Information)
+                    [void][System.Windows.MessageBox]::Show("Entry has been removed.", "Success", [System.Windows.MessageBoxButton]::OK, [System.Windows.MessageBoxImage]::Information)
                 }
                 catch {
                     Write-Log -Message "Error removing entry $dn : $_" -Level ERROR
-                    [System.Windows.MessageBox]::Show("Error removing entry: $_", "Error", [System.Windows.MessageBoxButton]::OK, [System.Windows.MessageBoxImage]::Error)
+                    [void][System.Windows.MessageBox]::Show("Error removing entry: $_", "Error", [System.Windows.MessageBoxButton]::OK, [System.Windows.MessageBoxImage]::Error)
                 }
             }
         }
@@ -1358,7 +1359,7 @@ Color coding:
 Key ID: matches the "Recovery key ID" shown on the BitLocker recovery screen
 (search field "Key ID", the first 8 characters are sufficient).
 "@
-            [System.Windows.MessageBox]::Show($infoText, "Info", [System.Windows.MessageBoxButton]::OK, [System.Windows.MessageBoxImage]::Information)
+            [void][System.Windows.MessageBox]::Show($infoText, "Info", [System.Windows.MessageBoxButton]::OK, [System.Windows.MessageBoxImage]::Information)
         }
         catch {
             Write-Log -Message "Error displaying info: $_" -Level ERROR
@@ -1376,12 +1377,12 @@ if ($null -ne $btnRefresh) {
             Write-Log -Message "Manual refresh of BitLocker keys requested" -Level INFO
             Update-BitLockerKeyTable
             if (-not $script:LastLoadFailed) {
-                [System.Windows.MessageBox]::Show("Data has been refreshed successfully.", "Refresh", [System.Windows.MessageBoxButton]::OK, [System.Windows.MessageBoxImage]::Information)
+                [void][System.Windows.MessageBox]::Show("Data has been refreshed successfully.", "Refresh", [System.Windows.MessageBoxButton]::OK, [System.Windows.MessageBoxImage]::Information)
             }
         }
         catch {
             Write-Log -Message "Error during manual refresh: $_" -Level ERROR
-            [System.Windows.MessageBox]::Show("Error during refresh: $_", "Error", [System.Windows.MessageBoxButton]::OK, [System.Windows.MessageBoxImage]::Error)
+            [void][System.Windows.MessageBox]::Show("Error during refresh: $_", "Error", [System.Windows.MessageBoxButton]::OK, [System.Windows.MessageBoxImage]::Error)
         }
     })
 } else {
@@ -1396,25 +1397,25 @@ if ($null -ne $btnCopyKey) {
             $selectedItem = $dataGrid.SelectedItem
             
             if ($null -eq $selectedItem) {
-                [System.Windows.MessageBox]::Show("Please select an entry from the list!", "Note", [System.Windows.MessageBoxButton]::OK, [System.Windows.MessageBoxImage]::Information)
+                [void][System.Windows.MessageBox]::Show("Please select an entry from the list!", "Note", [System.Windows.MessageBoxButton]::OK, [System.Windows.MessageBoxImage]::Information)
                 return
             }
             
             # Copy BitLocker key to clipboard
             $key = $selectedItem.BitLockerKey
             if ([string]::IsNullOrEmpty($key)) {
-                [System.Windows.MessageBox]::Show("The selected entry does not contain a BitLocker key.", "Note", [System.Windows.MessageBoxButton]::OK, [System.Windows.MessageBoxImage]::Warning)
+                [void][System.Windows.MessageBox]::Show("The selected entry does not contain a BitLocker key.", "Note", [System.Windows.MessageBoxButton]::OK, [System.Windows.MessageBoxImage]::Warning)
                 return
             }
             
             Set-ClipboardSecret -Text $key
             Write-Log -Message "BitLocker key for computer $($selectedItem.ComputerName) copied to clipboard" -Level INFO
             $clearHint = if ($ClipboardClearSeconds -gt 0) { "`n`nThe clipboard will be cleared automatically in $ClipboardClearSeconds seconds." } else { "" }
-            [System.Windows.MessageBox]::Show("The BitLocker key has been copied to the clipboard.$clearHint", "Copied", [System.Windows.MessageBoxButton]::OK, [System.Windows.MessageBoxImage]::Information)
+            [void][System.Windows.MessageBox]::Show("The BitLocker key has been copied to the clipboard.$clearHint", "Copied", [System.Windows.MessageBoxButton]::OK, [System.Windows.MessageBoxImage]::Information)
         }
         catch {
             Write-Log -Message "Error copying BitLocker key: $_" -Level ERROR
-            [System.Windows.MessageBox]::Show("Error copying key: $_", "Error", [System.Windows.MessageBoxButton]::OK, [System.Windows.MessageBoxImage]::Error)
+            [void][System.Windows.MessageBox]::Show("Error copying key: $_", "Error", [System.Windows.MessageBoxButton]::OK, [System.Windows.MessageBoxImage]::Error)
         }
     })
 } else {
@@ -1446,7 +1447,7 @@ if ($null -ne $btnSearch) {
             
             $searchText = $txtSearch.Text.Trim().Trim('{', '}')
             if ([string]::IsNullOrEmpty($searchText)) {
-                [System.Windows.MessageBox]::Show("Please enter a search term.", "Search", [System.Windows.MessageBoxButton]::OK, [System.Windows.MessageBoxImage]::Information)
+                [void][System.Windows.MessageBox]::Show("Please enter a search term.", "Search", [System.Windows.MessageBoxButton]::OK, [System.Windows.MessageBoxImage]::Information)
                 return
             }
             
@@ -1490,12 +1491,12 @@ if ($null -ne $btnSearch) {
             Write-Log -Message "Search performed: $($filteredData.Count) matches in field '$searchField'" -Level INFO
             
             if ($filteredData.Count -eq 0) {
-                [System.Windows.MessageBox]::Show("No entries found.", "Search", [System.Windows.MessageBoxButton]::OK, [System.Windows.MessageBoxImage]::Information)
+                [void][System.Windows.MessageBox]::Show("No entries found.", "Search", [System.Windows.MessageBoxButton]::OK, [System.Windows.MessageBoxImage]::Information)
             }
         }
         catch {
             Write-Log -Message "Error during search: $_" -Level ERROR
-            [System.Windows.MessageBox]::Show("Error during search: $_", "Error", [System.Windows.MessageBoxButton]::OK, [System.Windows.MessageBoxImage]::Error)
+            [void][System.Windows.MessageBox]::Show("Error during search: $_", "Error", [System.Windows.MessageBoxButton]::OK, [System.Windows.MessageBoxImage]::Error)
         }
     })
 } else {
@@ -1591,12 +1592,12 @@ if ($null -ne $btnApplyFilter) {
             Write-Log -Message "Filter applied: $($filteredData.Count) entries for option '$filterOption'" -Level INFO
             
             if ($filteredData.Count -eq 0) {
-                [System.Windows.MessageBox]::Show("No entries found for the selected filter.", "Filter", [System.Windows.MessageBoxButton]::OK, [System.Windows.MessageBoxImage]::Information)
+                [void][System.Windows.MessageBox]::Show("No entries found for the selected filter.", "Filter", [System.Windows.MessageBoxButton]::OK, [System.Windows.MessageBoxImage]::Information)
             }
         }
         catch {
             Write-Log -Message "Error applying filter: $_" -Level ERROR
-            [System.Windows.MessageBox]::Show("Error filtering: $_", "Error", [System.Windows.MessageBoxButton]::OK, [System.Windows.MessageBoxImage]::Error)
+            [void][System.Windows.MessageBox]::Show("Error filtering: $_", "Error", [System.Windows.MessageBoxButton]::OK, [System.Windows.MessageBoxImage]::Error)
         }
     })
 } else {
